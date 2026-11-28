@@ -1,4 +1,4 @@
-﻿namespace Heroes.StormData.Xml.Members;
+namespace Heroes.StormData.Xml.Members;
 
 /// <summary>
 /// Represents an array of members for an element. Can be indexed by name or by numerical index.
@@ -6,15 +6,22 @@
 public sealed class StormXmlArray
 {
     // the properties in the array
-    private readonly List<StormXmlMember> _stormXmlMembers = [];
+    private readonly List<StormXmlMember> _stormXmlMembers;
 
-    // some members in the array can be indexed by name
-    private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByMemberName =
-        new Dictionary<string, int>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    // some members in the array can be indexed by name. Created on the first named index, as almost every array has none
+    // and a merged element clones every array
+    private Dictionary<string, int>? _indexByMemberName;
 
     internal StormXmlArray(bool isArray)
+        : this(isArray, 0)
+    {
+    }
+
+    // the capacity is the number of members a clone will have
+    private StormXmlArray(bool isArray, int capacity)
     {
         IsArray = isArray;
+        _stormXmlMembers = new List<StormXmlMember>(capacity);
     }
 
     /// <summary>
@@ -206,7 +213,7 @@ public sealed class StormXmlArray
                     return true;
                 }
             }
-            else if (_indexByMemberName.TryGetValue(name, out int index))
+            else if (_indexByMemberName is not null && _indexByMemberName.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out int index))
             {
                 member = _stormXmlMembers[index];
                 return true;
@@ -258,7 +265,7 @@ public sealed class StormXmlArray
             return numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count;
         }
 
-        return _indexByMemberName.ContainsKey(name);
+        return _indexByMemberName is not null && _indexByMemberName.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(name);
     }
 
     /// <summary>
@@ -273,8 +280,11 @@ public sealed class StormXmlArray
 
         string[] indexes = new string[_stormXmlMembers.Count];
 
-        foreach ((string namedIndex, int position) in _indexByMemberName.Dictionary)
-            indexes[position] = namedIndex;
+        if (_indexByMemberName is not null)
+        {
+            foreach ((string namedIndex, int position) in _indexByMemberName)
+                indexes[position] = namedIndex;
+        }
 
         for (int i = 0; i < indexes.Length; i++)
             indexes[i] ??= i.ToString(CultureInfo.InvariantCulture);
@@ -311,13 +321,15 @@ public sealed class StormXmlArray
 
     internal void SetMemberByNamedIndex(string name, StormXmlMember member)
     {
-        if (_indexByMemberName.Dictionary.TryGetValue(name, out int i))
+        _indexByMemberName ??= new Dictionary<string, int>(StringComparer.Ordinal);
+
+        if (_indexByMemberName.TryGetValue(name, out int i))
         {
             _stormXmlMembers[i] = member;
         }
         else
         {
-            _indexByMemberName.Dictionary[name] = _stormXmlMembers.Count;
+            _indexByMemberName[name] = _stormXmlMembers.Count;
             _stormXmlMembers.Add(member);
         }
     }
@@ -336,11 +348,11 @@ public sealed class StormXmlArray
         // the named indexes are stored as name -> position, so invert them to resolve a position back to its name
         Dictionary<int, string>? namedIndexesByPosition = null;
 
-        if (other._indexByMemberName.Dictionary.Count > 0)
+        if (other._indexByMemberName is not null && other._indexByMemberName.Count > 0)
         {
-            namedIndexesByPosition = new Dictionary<int, string>(other._indexByMemberName.Dictionary.Count);
+            namedIndexesByPosition = new Dictionary<int, string>(other._indexByMemberName.Count);
 
-            foreach ((string namedIndex, int position) in other._indexByMemberName.Dictionary)
+            foreach ((string namedIndex, int position) in other._indexByMemberName)
             {
                 namedIndexesByPosition[position] = namedIndex;
             }
@@ -359,13 +371,13 @@ public sealed class StormXmlArray
 
     internal StormXmlArray Clone(StormXmlMember rootMember)
     {
-        StormXmlArray clone = new(IsArray);
+        StormXmlArray clone = new(IsArray, _stormXmlMembers.Count);
 
         if (Value.HasValue)
             clone.Value = new StormXmlValue(Value.RawValue, rootMember);
 
-        foreach ((string namedIndex, int position) in _indexByMemberName.Dictionary)
-            clone._indexByMemberName.Dictionary[namedIndex] = position;
+        if (_indexByMemberName is not null)
+            clone._indexByMemberName = new Dictionary<string, int>(_indexByMemberName, StringComparer.Ordinal);
 
         foreach (StormXmlMember stormXmlMember in _stormXmlMembers)
             clone._stormXmlMembers.Add(stormXmlMember.Clone(rootMember));
@@ -383,7 +395,7 @@ public sealed class StormXmlArray
 
     private void MergeMemberByNamedIndex(string namedIndex, StormXmlMember otherMember, StormXmlMember rootMember)
     {
-        if (_indexByMemberName.Dictionary.TryGetValue(namedIndex, out int index) && _stormXmlMembers[index] is StormXmlMember existingMember)
+        if (_indexByMemberName is not null && _indexByMemberName.TryGetValue(namedIndex, out int index) && _stormXmlMembers[index] is StormXmlMember existingMember)
             existingMember.Merge(otherMember, rootMember);
         else
             SetMemberByNamedIndex(namedIndex, otherMember.Clone(rootMember));

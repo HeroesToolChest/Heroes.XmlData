@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 
 namespace Heroes.StormData.Xml.Members;
 
@@ -7,14 +7,21 @@ namespace Heroes.StormData.Xml.Members;
 /// </summary>
 public sealed class StormXmlMember
 {
-    private readonly Dictionary<string, StormXmlArray>.AlternateLookup<ReadOnlySpan<char>> _membersByName =
-        new Dictionary<string, StormXmlArray>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    private readonly Dictionary<string, StormXmlArray>.AlternateLookup<ReadOnlySpan<char>> _membersByName;
 
-    private Dictionary<string, StormXmlToken> _tokens = new(StringComparer.Ordinal);
+    // created on the first token, as almost every member has none and a merged element clones every member
+    private Dictionary<string, StormXmlToken>? _tokens;
 
     internal StormXmlMember(string name)
+        : this(name, 0)
+    {
+    }
+
+    // the capacity is the number of members a clone will have
+    private StormXmlMember(string name, int capacity)
     {
         Name = name;
+        _membersByName = new Dictionary<string, StormXmlArray>(capacity, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
     /// <summary>
@@ -184,7 +191,7 @@ public sealed class StormXmlMember
         if (StormXmlConstants.ReservedTokenIds.Contains(token.Id))
             return;
 
-        _tokens[token.Id] = token;
+        (_tokens ??= new(StringComparer.Ordinal))[token.Id] = token;
 
         Add(token.Id, token.Value, this);
     }
@@ -211,15 +218,20 @@ public sealed class StormXmlMember
                 currentArray.Merge(otherArray, rootMember);
         }
 
-        foreach ((string id, StormXmlToken token) in other._tokens)
+        if (other._tokens is not null)
         {
-            _tokens[id] = token;
+            _tokens ??= new(StringComparer.Ordinal);
+
+            foreach ((string id, StormXmlToken token) in other._tokens)
+            {
+                _tokens[id] = token;
+            }
         }
     }
 
     internal StormXmlMember Clone(StormXmlMember? rootMember = null)
     {
-        StormXmlMember clone = new(Name)
+        StormXmlMember clone = new(Name, _membersByName.Dictionary.Count)
         {
             IsArrayItem = IsArrayItem,
         };
@@ -232,7 +244,8 @@ public sealed class StormXmlMember
         if (Value.HasValue)
             clone.Value = new StormXmlValue(Value.RawValue, rootMember);
 
-        clone._tokens = new Dictionary<string, StormXmlToken>(_tokens, StringComparer.Ordinal);
+        if (_tokens is not null)
+            clone._tokens = new Dictionary<string, StormXmlToken>(_tokens, StringComparer.Ordinal);
 
         return clone;
     }
