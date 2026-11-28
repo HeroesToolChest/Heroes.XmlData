@@ -16,10 +16,13 @@ internal sealed class StormXmlFileParser
     /// </summary>
     /// <param name="reader">The XML reader to read from.</param>
     /// <param name="stormFile">The file associated with the XML elements.</param>
-    /// <param name="abilLinkCollector">An optional <see cref="AbilLinkCollector"/> that collects the ability links of the elements as they are parsed.</param>
+    /// <param name="abilLinkCollector">An optional <see cref="AbilLinkCollector"/> that collects the ability links of the elements as they are parsed. Each element is passed to it as a <see cref="StormXmlRawElement"/>.</param>
     /// <returns>A collection of <see cref="StormXmlElement"/> objects.</returns>
     public IEnumerable<StormXmlElement> Parse(XmlReader reader, StormFile stormFile, AbilLinkCollector? abilLinkCollector = null)
     {
+        // reused for each root element
+        StormXmlRawElement? rawElement = abilLinkCollector is null ? null : new StormXmlRawElement();
+
         reader.MoveToContent(); // <Catalog>
         reader.Read();
 
@@ -31,13 +34,12 @@ internal sealed class StormXmlFileParser
                 continue;
             }
 
-            string elementName = reader.LocalName;
+            rawElement?.Begin(reader.LocalName);
 
-            abilLinkCollector?.BeginElement();
+            StormXmlMember stormXmlMember = ParseElement(reader, rawElement: rawElement);
 
-            StormXmlMember stormXmlMember = ParseElement(reader, abilLinkCollector: abilLinkCollector);
-
-            abilLinkCollector?.EndElement(elementName);
+            if (rawElement is not null)
+                abilLinkCollector!.Collect(rawElement);
 
             if (stormXmlMember.Name.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal))
                 yield return new StormXmlConstElement(stormXmlMember, stormFile);
@@ -141,7 +143,7 @@ internal sealed class StormXmlFileParser
         return StormXmlConstants.ElementArraysByRootElementType.TryGetValue(elementName, out string? rootElementType) && rootElementType.Equals(rootElementName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private StormXmlMember ParseElement(XmlReader reader, StormXmlMember? rootMember = null, bool resolveValues = true, AbilLinkCollector? abilLinkCollector = null, string? parentElementName = null)
+    private StormXmlMember ParseElement(XmlReader reader, StormXmlMember? rootMember = null, bool resolveValues = true, StormXmlRawElement? rawElement = null, string? parentElementName = null)
     {
         string elementName = reader.LocalName;
         bool isArray = false;
@@ -164,13 +166,7 @@ internal sealed class StormXmlFileParser
                 string value = reader.Value;
 
                 // the value as it is in the XML, in the order of the XML
-                if (abilLinkCollector is not null)
-                {
-                    if (parentElementName is null)
-                        abilLinkCollector.AddRootAttribute(name, value);
-                    else
-                        abilLinkCollector.AddAttribute(parentElementName, elementName, name, value);
-                }
+                rawElement?.AddAttribute(parentElementName, elementName, name, value);
 
                 if (name.Equals(StormXmlConstants.IdAttributeName, StringComparison.Ordinal))
                     isIdAttribute = true;
@@ -208,14 +204,14 @@ internal sealed class StormXmlFileParser
                 // Peek the child's index attribute without moving the reader
                 string? indexValue = reader.GetAttribute(StormXmlConstants.IndexAttributeName);
 
-                stormXmlMember.Add(ParseElement(reader, rootMember, resolveValues, abilLinkCollector, elementName), indexValue, rootMember);
+                stormXmlMember.Add(ParseElement(reader, rootMember, resolveValues, rawElement, elementName), indexValue, rootMember);
             }
             else if (reader.NodeType == XmlNodeType.ProcessingInstruction && reader.Name.Equals(StormXmlConstants.TokenInstructionName, StringComparison.Ordinal))
             {
                 // <?token id="heroid" type="CHeroLink" value="Bogus"?>
                 StormXmlToken token = ParseTokenInstruction(reader.Value, rootMember);
 
-                abilLinkCollector?.AddToken(token.Id, token.Value);
+                rawElement?.AddToken(token.Id, token.Value);
 
                 reader.Read();
             }

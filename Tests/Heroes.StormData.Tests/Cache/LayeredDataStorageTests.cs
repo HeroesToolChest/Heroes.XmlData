@@ -246,10 +246,12 @@ internal sealed class LayeredDataStorageTests
         LayeredDataStorage layeredDataStorage = new();
         AbilLinkCollector abilLinkCollector = layeredDataStorage.GetAbilLinkCollector(stormModType);
 
+        StormXmlRawElement rawElement = new();
+        rawElement.Begin("CAbilEffectTarget");
+        rawElement.AddAttribute(null, "CAbilEffectTarget", "id", "AlarakDiscordStrike");
+
         // act
-        abilLinkCollector.BeginElement();
-        abilLinkCollector.AddRootAttribute("id", "AlarakDiscordStrike");
-        abilLinkCollector.EndElement("CAbilEffectTarget");
+        abilLinkCollector.Collect(rawElement);
 
         // assert
         layeredDataStorage.GetDataStorage(stormModType).AbilLinkCache.Entries.Should().Equal(new AbilLinkEntry("AlarakDiscordStrike", false));

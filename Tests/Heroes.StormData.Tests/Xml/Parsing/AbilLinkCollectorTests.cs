@@ -84,6 +84,38 @@ public sealed class AbilLinkCollectorTests
     }
 
     [TestMethod]
+    public void Parse_FieldThatIsReplacedOrMerged_AddsEachValue()
+    {
+        // act - the element only keeps the last value of each, but the game sees all of them
+        Parse(
+            """
+            <CUnit id="HeroAlarak">
+              <AbilArray index="0" Link="AlarakDiscordStrike" />
+              <AbilArray index="0" Link="AlarakSadism" />
+              <TauntAbil index="Dance" value="AlarakLightningSurge" />
+              <TauntAbil index="Dance" value="AlarakCounterStrike" />
+            </CUnit>
+            <CBehaviorBuff id="AlarakDeadlyChargeChannel">
+              <Modification>
+                <AbilLinkEnableArray value="AlarakDeadlyChargeCancel" />
+              </Modification>
+              <Modification>
+                <AbilLinkEnableArray value="AlarakDeadlyCharge" />
+              </Modification>
+            </CBehaviorBuff>
+            """);
+
+        // assert
+        GetIds().Should().Equal(
+            "AlarakDiscordStrike",
+            "AlarakSadism",
+            "AlarakLightningSurge",
+            "AlarakCounterStrike",
+            "AlarakDeadlyChargeCancel",
+            "AlarakDeadlyCharge");
+    }
+
+    [TestMethod]
     public void Parse_AbilLinkFieldsAsValueElements_AddsIds()
     {
         // act

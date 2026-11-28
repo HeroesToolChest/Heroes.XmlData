@@ -27,13 +27,15 @@ internal sealed class AbilLinkCollector
     // of the current root element
     private readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
     private readonly List<AbilLinkField> _fields = [];
-    private readonly List<KeyValuePair<string, string>> _tokens = [];
 
     private readonly List<AbilLinkTemplate> _templates = [];
     private readonly HashSet<string> _parentIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _tokenIds = new(StringComparer.Ordinal);
     private readonly List<AbilLinkField> _tokenFields = [];
     private readonly Dictionary<string, string> _catalogNameByElementName = new(StringComparer.Ordinal);
+
+    // the tokens of the current root element
+    private IReadOnlyList<KeyValuePair<string, string>> _tokens = [];
 
     private Dictionary<string, string> _tokenValues = new(StringComparer.Ordinal);
     private Dictionary<string, string> _replacedTokenValues = new(StringComparer.Ordinal);
@@ -51,67 +53,27 @@ internal sealed class AbilLinkCollector
     }
 
     /// <summary>
-    /// Starts a root element (e.g. <c>&lt;CUnit id="HeroAlarak"&gt;</c>).
+    /// Adds the ability links of a root element (e.g. <c>&lt;CUnit id="HeroAlarak"&gt;</c>) to the <see cref="AbilLinkCache"/>.
     /// </summary>
-    public void BeginElement()
+    /// <param name="element">The root element, as it is in the XML. Its lists are not kept.</param>
+    public void Collect(StormXmlRawElement element)
     {
-        _attributes.Clear();
-        _fields.Clear();
-        _tokens.Clear();
-    }
+        string elementName = element.Name;
 
-    /// <summary>
-    /// Adds an attribute of the root element.
-    /// </summary>
-    /// <param name="name">The name of the attribute.</param>
-    /// <param name="value">The value of the attribute, as it is in the XML.</param>
-    public void AddRootAttribute(string name, string value)
-    {
-        _attributes[name] = value;
-
-        if (IsAbilLinkFieldName(name))
-            _fields.Add(new AbilLinkField(null, name, value));
-    }
-
-    /// <summary>
-    /// Adds an attribute of an element inside the root element.
-    /// </summary>
-    /// <param name="parentElementName">The name of the element that <paramref name="elementName"/> is in.</param>
-    /// <param name="elementName">The name of the element the attribute is on.</param>
-    /// <param name="name">The name of the attribute.</param>
-    /// <param name="value">The value of the attribute, as it is in the XML.</param>
-    public void AddAttribute(string parentElementName, string elementName, string name, string value)
-    {
-        // <AbilLinkEnableArray value="X" /> is the field AbilLinkEnableArray, <AbilArray Link="X" /> is the field Link in AbilArray
-        if (name.Equals(StormXmlConstants.ValueAttributeName, StringComparison.Ordinal))
-        {
-            if (IsAbilLinkFieldName(elementName))
-                _fields.Add(new AbilLinkField(parentElementName, elementName, value));
-        }
-        else if (IsAbilLinkFieldName(name))
-        {
-            _fields.Add(new AbilLinkField(elementName, name, value));
-        }
-    }
-
-    /// <summary>
-    /// Adds a token of the root element (e.g. <c>&lt;?token id="abil" type="CAbilLink"?&gt;</c>).
-    /// </summary>
-    /// <param name="id">The <c>id</c> of the token.</param>
-    /// <param name="value">The default value of the token.</param>
-    public void AddToken(string id, string value)
-    {
-        _tokens.Add(new KeyValuePair<string, string>(id, value));
-    }
-
-    /// <summary>
-    /// Ends the root element, which adds its ability links to the <see cref="AbilLinkCache"/>.
-    /// </summary>
-    /// <param name="elementName">The name of the root element (e.g. <c>CUnit</c>).</param>
-    public void EndElement(string elementName)
-    {
         if (elementName.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal))
             return;
+
+        _attributes.Clear();
+        _fields.Clear();
+        _tokens = element.Tokens;
+
+        foreach (StormXmlRawAttribute attribute in element.Attributes)
+        {
+            if (attribute.ParentElementName is null)
+                AddRootAttribute(attribute.Name, attribute.Value);
+            else
+                AddAttribute(attribute.ParentElementName, attribute.ElementName, attribute.Name, attribute.Value);
+        }
 
         _attributes.TryGetValue(StormXmlConstants.IdAttributeName, out string? id);
         _attributes.TryGetValue(StormXmlConstants.ParentAttributeName, out string? parent);
@@ -245,6 +207,30 @@ internal sealed class AbilLinkCollector
             return value;
 
         return stringBuilder.Append(value, position, value.Length - position).ToString();
+    }
+
+    // an attribute of the root element
+    private void AddRootAttribute(string name, string value)
+    {
+        _attributes[name] = value;
+
+        if (IsAbilLinkFieldName(name))
+            _fields.Add(new AbilLinkField(null, name, value));
+    }
+
+    // an attribute of an element inside the root element
+    private void AddAttribute(string parentElementName, string elementName, string name, string value)
+    {
+        // <AbilLinkEnableArray value="X" /> is the field AbilLinkEnableArray, <AbilArray Link="X" /> is the field Link in AbilArray
+        if (name.Equals(StormXmlConstants.ValueAttributeName, StringComparison.Ordinal))
+        {
+            if (IsAbilLinkFieldName(elementName))
+                _fields.Add(new AbilLinkField(parentElementName, elementName, value));
+        }
+        else if (IsAbilLinkFieldName(name))
+        {
+            _fields.Add(new AbilLinkField(elementName, name, value));
+        }
     }
 
     private void AddAbilLinkOfField(string elementName, AbilLinkField field, string value)
