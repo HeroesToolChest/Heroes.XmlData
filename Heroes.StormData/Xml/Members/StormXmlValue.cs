@@ -1,4 +1,4 @@
-﻿namespace Heroes.StormData.Xml.Members;
+namespace Heroes.StormData.Xml.Members;
 
 /// <summary>
 /// Represents a value for an XML element or attribute.
@@ -69,12 +69,7 @@ public readonly struct StormXmlValue
     /// <returns>The value with tokens replaced, or an empty string if there is no value.</returns>
     public string GetString()
     {
-        int indexOfHash = RawValue.IndexOf('#');
-
-        if (indexOfHash < 0)
-            return RawValue;
-
-        return ConstructString(ParseRawValue(indexOfHash));
+        return StormXmlTokenReplacer.Replace(RawValue, new RootMemberTokenValueLookup(_rootMember));
     }
 
     /// <summary>
@@ -171,123 +166,19 @@ public readonly struct StormXmlValue
     /// <returns>The value with tokens replaced, or an empty string if there is no value.</returns>
     public override string ToString() => GetString();
 
-    private static void PushNormalText(ref int index, ref int startingIndex, List<(Range Text, bool Replace)> rawValueTextList)
+    // a token is a member of the root element that has a value, such as a <?token?> or the id attribute
+    private readonly struct RootMemberTokenValueLookup(StormXmlMember rootMember) : IStormXmlTokenValueLookup
     {
-        int normalTextLength = index - startingIndex;
-
-        if (normalTextLength > 0)
-            rawValueTextList.Add((new Range(startingIndex, index), false));
-    }
-
-    private List<(Range Text, bool Replace)> ParseRawValue(int indexOfFirstHash)
-    {
-        List<(Range Text, bool Replace)> rawValueTextList = [];
-
-        int index = indexOfFirstHash;
-        int startingIndex = 0;
-
-        while (index < RawValue.Length)
+        public bool TryGetValue(ReadOnlySpan<char> name, [NotNullWhen(true)] out string? value)
         {
-            // ##name##
-            if (RawValue[index] == '#' && index + 1 < RawValue.Length && RawValue[index + 1] == '#')
+            if (rootMember.TryGetMember(name, out StormXmlArray? stormXmlArray) && stormXmlArray.Value.HasValue)
             {
-                int tagStart = index;
-
-                if (TryParseElementTag(ref index, out Range? tag))
-                {
-                    PushNormalText(ref tagStart, ref startingIndex, rawValueTextList);
-
-                    rawValueTextList.Add((tag.Value, true));
-
-                    startingIndex = index;
-                }
+                value = stormXmlArray.Value.RawValue;
+                return true;
             }
-            else
-            {
-                index++;
-            }
-        }
 
-        PushNormalText(ref index, ref startingIndex, rawValueTextList);
-
-        return rawValueTextList;
-    }
-
-    // note: this method assumes that the caller has already confirmed that 'index' points at the first '#' of the opening ##.
-    private bool TryParseElementTag(ref int index, [NotNullWhen(true)] out Range? tag)
-    {
-        tag = null;
-
-        // ##name##
-        int contentStart = index + 2;
-
-        // scan for closing ##
-        int closingHash = -1;
-        for (int i = contentStart; i < RawValue.Length - 1; i++)
-        {
-            if (RawValue[i] == '#' && RawValue[i + 1] == '#')
-            {
-                closingHash = i;
-                break;
-            }
-        }
-
-        if (closingHash < 0)
-        {
-            index += 2;
+            value = null;
             return false;
-        }
-
-        // tag range spans from the first '#' of opening ## to the last '#' of closing ##
-        tag = new Range(index, closingHash + 2);
-
-        index = closingHash + 2;
-
-        return true;
-    }
-
-    private string ConstructString(List<(Range Text, bool Replace)> rawValueTextList)
-    {
-        char[] rentedArrayPool = ArrayPool<char>.Shared.Rent(RawValue.Length);
-
-        try
-        {
-            int written = 0;
-
-            foreach ((Range indexOfText, bool replace) in rawValueTextList)
-            {
-                ReadOnlySpan<char> currentValue = RawValue[indexOfText];
-                ReadOnlySpan<char> trimmedValue = currentValue.Trim('#');
-
-                ReadOnlySpan<char> valueToCopy;
-
-                if (replace && _rootMember.TryGetMember(trimmedValue, out StormXmlArray? stormXmlArray) && stormXmlArray.Value.HasValue)
-                    valueToCopy = stormXmlArray.Value.RawValue;
-                else
-                    valueToCopy = currentValue;
-
-                // check size and grow array pool if needed
-                if (written + valueToCopy.Length > rentedArrayPool.Length)
-                {
-                    int newSize = Math.Max(rentedArrayPool.Length * 2, written + valueToCopy.Length);
-                    char[] largerArrayPool = ArrayPool<char>.Shared.Rent(newSize);
-
-                    rentedArrayPool.AsSpan(0, written).CopyTo(largerArrayPool);
-
-                    ArrayPool<char>.Shared.Return(rentedArrayPool);
-
-                    rentedArrayPool = largerArrayPool;
-                }
-
-                valueToCopy.CopyTo(rentedArrayPool.AsSpan(written));
-                written += valueToCopy.Length;
-            }
-
-            return new string(rentedArrayPool, 0, written);
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(rentedArrayPool);
         }
     }
 }

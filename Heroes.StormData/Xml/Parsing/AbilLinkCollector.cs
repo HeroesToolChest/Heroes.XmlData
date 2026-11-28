@@ -111,7 +111,7 @@ internal sealed class AbilLinkCollector
         {
             foreach (AbilLinkField tokenField in template.TokenFields)
             {
-                AddAbilLinkOfField(elementName, tokenField, ReplaceTokens(tokenField.Value, _tokenValues));
+                AddAbilLinkOfField(elementName, tokenField, StormXmlTokenReplacer.Replace(tokenField.Value, _tokenValues));
             }
         }
 
@@ -131,7 +131,7 @@ internal sealed class AbilLinkCollector
 
                 _tokenFields.Add(field);
 
-                AddAbilLinkOfField(elementName, field, ReplaceTokens(field.Value, _tokenValues));
+                AddAbilLinkOfField(elementName, field, StormXmlTokenReplacer.Replace(field.Value, _tokenValues));
             }
             else
             {
@@ -158,55 +158,6 @@ internal sealed class AbilLinkCollector
             StormXmlConstants.CountFieldName => elementName.Equals(StormXmlConstants.RequirementCountAbilElementName, StringComparison.Ordinal),
             _ => elementName.Equals(StormXmlConstants.RequirementAllowAbilElementName, StringComparison.Ordinal),
         };
-    }
-
-    /// <summary>
-    /// Replaces the tokens in a value (e.g. <c>##abil##</c>) with their values. A token that has no value is kept as it is.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <param name="tokenValues">The values of the tokens by their <c>id</c>.</param>
-    /// <returns>The value with its tokens replaced.</returns>
-    private static string ReplaceTokens(string value, Dictionary<string, string> tokenValues)
-    {
-        int start = value.IndexOf(StormXmlConstants.TokenDelimiter, StringComparison.Ordinal);
-
-        if (start < 0)
-            return value;
-
-        Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> tokenValuesLookup = tokenValues.GetAlternateLookup<ReadOnlySpan<char>>();
-        StringBuilder? stringBuilder = null;
-        int position = 0;
-
-        while (start >= 0)
-        {
-            int idStart = start + StormXmlConstants.TokenDelimiter.Length;
-            int idEnd = value.IndexOf('#', idStart);
-
-            // the id is at least one character and ends with the delimiter
-            if (idEnd > idStart && idEnd + 1 < value.Length && value[idEnd + 1] == '#')
-            {
-                int end = idEnd + StormXmlConstants.TokenDelimiter.Length;
-
-                if (tokenValuesLookup.TryGetValue(value.AsSpan(idStart, idEnd - idStart), out string? tokenValue))
-                {
-                    stringBuilder ??= new StringBuilder(value.Length);
-                    stringBuilder.Append(value, position, start - position).Append(tokenValue);
-
-                    position = end;
-                }
-
-                start = value.IndexOf(StormXmlConstants.TokenDelimiter, end, StringComparison.Ordinal);
-            }
-            else
-            {
-                start = value.IndexOf(StormXmlConstants.TokenDelimiter, start + 1, StringComparison.Ordinal);
-            }
-        }
-
-        if (stringBuilder is null)
-            return value;
-
-        return stringBuilder.Append(value, position, value.Length - position).ToString();
     }
 
     // an attribute of the root element
@@ -358,7 +309,7 @@ internal sealed class AbilLinkCollector
 
             foreach (KeyValuePair<string, string> tokenValue in _tokenValues)
             {
-                string replacedValue = ReplaceTokens(tokenValue.Value, _tokenValues);
+                string replacedValue = StormXmlTokenReplacer.Replace(tokenValue.Value, _tokenValues);
 
                 hasToken |= !ReferenceEquals(replacedValue, tokenValue.Value);
 
