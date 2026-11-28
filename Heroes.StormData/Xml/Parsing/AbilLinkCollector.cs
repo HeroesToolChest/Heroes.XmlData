@@ -25,8 +25,10 @@ internal sealed class AbilLinkCollector
     private readonly AbilLinkCache[] _earlierAbilLinkCaches;
 
     // of the current root element
-    private readonly Dictionary<string, string> _attributes = new(StringComparer.Ordinal);
     private readonly List<AbilLinkField> _fields = [];
+
+    // the templates of the catalog of the current root element, of this cache first, then the earlier caches, null for a cache that has none in the catalog
+    private readonly IReadOnlyDictionary<string, AbilLinkTemplate>?[] _catalogTemplates;
 
     private readonly List<AbilLinkTemplate> _templates = [];
     private readonly HashSet<string> _parentIds = new(StringComparer.Ordinal);
@@ -34,7 +36,8 @@ internal sealed class AbilLinkCollector
     private readonly List<AbilLinkField> _tokenFields = [];
     private readonly Dictionary<string, string> _catalogNameByElementName = new(StringComparer.Ordinal);
 
-    // the tokens of the current root element
+    // the current root element, and its tokens
+    private StormXmlRawElement? _element;
     private IReadOnlyList<KeyValuePair<string, string>> _tokens = [];
 
     private Dictionary<string, string> _tokenValues = new(StringComparer.Ordinal);
@@ -50,6 +53,7 @@ internal sealed class AbilLinkCollector
     {
         _abilLinkCache = abilLinkCache;
         _earlierAbilLinkCaches = earlierAbilLinkCaches;
+        _catalogTemplates = new IReadOnlyDictionary<string, AbilLinkTemplate>?[earlierAbilLinkCaches.Length + 1];
     }
 
     /// <summary>
@@ -63,20 +67,29 @@ internal sealed class AbilLinkCollector
         if (elementName.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal))
             return;
 
-        _attributes.Clear();
         _fields.Clear();
+        _element = element;
         _tokens = element.Tokens;
 
-        foreach (StormXmlRawAttribute attribute in element.Attributes)
+        string? id = null;
+        string? parent = null;
+
+        foreach (ref readonly StormXmlRawAttribute attribute in element.Attributes)
         {
             if (attribute.ParentElementName is null)
-                AddRootAttribute(attribute.Name, attribute.Value);
-            else
-                AddAttribute(attribute.ParentElementName, attribute.ElementName, attribute.Name, attribute.Value);
-        }
+            {
+                if (attribute.Name.Equals(StormXmlConstants.IdAttributeName, StringComparison.Ordinal))
+                    id = attribute.Value;
+                else if (attribute.Name.Equals(StormXmlConstants.ParentAttributeName, StringComparison.Ordinal))
+                    parent = attribute.Value;
 
-        _attributes.TryGetValue(StormXmlConstants.IdAttributeName, out string? id);
-        _attributes.TryGetValue(StormXmlConstants.ParentAttributeName, out string? parent);
+                AddRootAttribute(attribute.Name, attribute.Value);
+            }
+            else
+            {
+                AddAttribute(attribute.ParentElementName, attribute.ElementName, attribute.Name, attribute.Value);
+            }
+        }
 
         bool hasId = !string.IsNullOrEmpty(id);
         bool hasParent = !string.IsNullOrEmpty(parent);
@@ -95,10 +108,12 @@ internal sealed class AbilLinkCollector
 
         string catalogName = GetCatalogName(elementName);
 
+        SetCatalogTemplates(catalogName);
+
         _templates.Clear();
 
         if (hasParent)
-            AddParentTemplates(catalogName, parent!);
+            AddParentTemplates(parent!);
 
         _tokenIds.Clear();
         _hasTokenValues = false;
@@ -163,8 +178,6 @@ internal sealed class AbilLinkCollector
     // an attribute of the root element
     private void AddRootAttribute(string name, string value)
     {
-        _attributes[name] = value;
-
         if (IsAbilLinkFieldName(name))
             _fields.Add(new AbilLinkField(null, name, value));
     }
@@ -233,19 +246,21 @@ internal sealed class AbilLinkCollector
         return catalogName;
     }
 
-    private bool TryGetTemplate(string catalogName, string id, [NotNullWhen(true)] out AbilLinkTemplate? template)
+    // looks up the templates of the catalog once for the element, so each template is then looked up by its id only
+    private void SetCatalogTemplates(string catalogName)
     {
-        if (_abilLinkCache.TryGetTemplate(catalogName, id, out template))
-            return true;
+        _abilLinkCache.TryGetTemplates(catalogName, out _catalogTemplates[0]);
 
-        return TryGetEarlierTemplate(catalogName, id, out template);
+        for (int i = 0; i < _earlierAbilLinkCaches.Length; i++)
+            _earlierAbilLinkCaches[i].TryGetTemplates(catalogName, out _catalogTemplates[i + 1]);
     }
 
-    private bool TryGetEarlierTemplate(string catalogName, string id, [NotNullWhen(true)] out AbilLinkTemplate? template)
+    // the template in the catalog of the current root element, from this cache, or else the earlier caches
+    private bool TryGetTemplate(string id, [NotNullWhen(true)] out AbilLinkTemplate? template)
     {
-        foreach (AbilLinkCache abilLinkCache in _earlierAbilLinkCaches)
+        foreach (IReadOnlyDictionary<string, AbilLinkTemplate>? templatesById in _catalogTemplates)
         {
-            if (abilLinkCache.TryGetTemplate(catalogName, id, out template))
+            if (templatesById is not null && templatesById.TryGetValue(id, out template))
                 return true;
         }
 
@@ -254,13 +269,21 @@ internal sealed class AbilLinkCollector
     }
 
     // sets the templates of the parent, and its parents, the first parent last
-    private void AddParentTemplates(string catalogName, string parent)
+    private void AddParentTemplates(string parent)
     {
+        // most parents have no template
+        if (!TryGetTemplate(parent, out AbilLinkTemplate? template))
+            return;
+
+        _templates.Add(template);
+
+        // a parent of a parent can be the element again, so each one is only added once
         _parentIds.Clear();
+        _parentIds.Add(parent);
 
-        string? parentId = parent;
+        string? parentId = template.Parent;
 
-        while (!string.IsNullOrEmpty(parentId) && _parentIds.Add(parentId) && TryGetTemplate(catalogName, parentId, out AbilLinkTemplate? template))
+        while (!string.IsNullOrEmpty(parentId) && _parentIds.Add(parentId) && TryGetTemplate(parentId, out template))
         {
             _templates.Add(template);
             parentId = template.Parent;
@@ -286,16 +309,22 @@ internal sealed class AbilLinkCollector
             }
         }
 
-        foreach (KeyValuePair<string, string> token in _tokens)
+        for (int i = 0; i < _tokens.Count; i++)
         {
+            KeyValuePair<string, string> token = _tokens[i];
+
             _tokenIds.Add(token.Key);
             _tokenValues[token.Key] = token.Value;
         }
 
-        foreach (string tokenId in _tokenIds)
+        // the attributes of the root element are first
+        foreach (ref readonly StormXmlRawAttribute attribute in _element!.Attributes)
         {
-            if (_attributes.TryGetValue(tokenId, out string? value))
-                _tokenValues[tokenId] = value;
+            if (attribute.ParentElementName is not null)
+                break;
+
+            if (_tokenIds.Contains(attribute.Name))
+                _tokenValues[attribute.Name] = attribute.Value;
         }
 
         _tokenValues[StormXmlConstants.IdAttributeName] = id ?? string.Empty;
@@ -329,7 +358,7 @@ internal sealed class AbilLinkCollector
     {
         // a later definition of an element adds to the element (in this layer or an earlier one), the same way the element's definitions are merged,
         // and a parent it sets replaces the earlier one
-        if (TryGetTemplate(catalogName, id, out AbilLinkTemplate? template))
+        if (TryGetTemplate(id, out AbilLinkTemplate? template))
         {
             AbilLinkTemplate mergedTemplate = template.With(parent, [.. _tokens], [.. _tokenFields]);
 

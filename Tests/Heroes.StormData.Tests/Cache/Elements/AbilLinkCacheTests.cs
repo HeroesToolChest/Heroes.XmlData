@@ -131,6 +131,74 @@ public sealed class AbilLinkCacheTests
     }
 
     [TestMethod]
+    public void TryGetTemplates_CatalogHasTemplates_ReturnsTrueAndOnlyThatCatalogsTemplates()
+    {
+        // arrange
+        AbilLinkTemplate rangeTemplate = CreateTemplate();
+        AbilLinkTemplate splatTemplate = CreateTemplate();
+        _abilLinkCache.SetTemplate("Actor", "RangeAbil", rangeTemplate);
+        _abilLinkCache.SetTemplate("Actor", "SplatAbil", splatTemplate);
+        _abilLinkCache.SetTemplate("Effect", "RangeAbil", CreateTemplate());
+
+        // act
+        bool result = _abilLinkCache.TryGetTemplates("Actor", out IReadOnlyDictionary<string, AbilLinkTemplate>? templatesById);
+
+        // assert
+        result.Should().BeTrue();
+        templatesById.Should().HaveCount(2);
+        templatesById!["RangeAbil"].Should().BeSameAs(rangeTemplate);
+        templatesById["SplatAbil"].Should().BeSameAs(splatTemplate);
+    }
+
+    [TestMethod]
+    [DataRow("Effect")]
+    [DataRow("actor")]
+    public void TryGetTemplates_CatalogHasNoTemplates_ReturnsFalseAndNull(string catalogName)
+    {
+        // arrange - the catalog name is case-sensitive
+        _abilLinkCache.SetTemplate("Actor", "RangeAbil", CreateTemplate());
+
+        // act
+        bool result = _abilLinkCache.TryGetTemplates(catalogName, out IReadOnlyDictionary<string, AbilLinkTemplate>? templatesById);
+
+        // assert
+        result.Should().BeFalse();
+        templatesById.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void TryGetTemplates_TemplateSetAfterwards_HasTheTemplate()
+    {
+        // arrange - the templates are not a copy
+        _abilLinkCache.SetTemplate("Actor", "RangeAbil", CreateTemplate());
+        _abilLinkCache.TryGetTemplates("Actor", out IReadOnlyDictionary<string, AbilLinkTemplate>? templatesById);
+        AbilLinkTemplate laterTemplate = CreateTemplate();
+
+        // act
+        _abilLinkCache.SetTemplate("Actor", "SplatAbil", laterTemplate);
+
+        // assert
+        templatesById!["SplatAbil"].Should().BeSameAs(laterTemplate);
+    }
+
+    [TestMethod]
+    public void TryGetTemplates_IdsDifferInCase_KeepsBoth()
+    {
+        // arrange
+        AbilLinkTemplate lowerTemplate = CreateTemplate();
+        AbilLinkTemplate upperTemplate = CreateTemplate();
+
+        // act
+        _abilLinkCache.SetTemplate("Actor", "rangeabil", lowerTemplate);
+        _abilLinkCache.SetTemplate("Actor", "RangeAbil", upperTemplate);
+
+        // assert
+        _abilLinkCache.TryGetTemplates("Actor", out IReadOnlyDictionary<string, AbilLinkTemplate>? templatesById).Should().BeTrue();
+        templatesById!["rangeabil"].Should().BeSameAs(lowerTemplate);
+        templatesById["RangeAbil"].Should().BeSameAs(upperTemplate);
+    }
+
+    [TestMethod]
     public void SetTemplate_SameIdInTwoCatalogs_KeepsBoth()
     {
         // arrange
@@ -193,6 +261,7 @@ public sealed class AbilLinkCacheTests
         // assert - so a new map's element can't have a parent from the previous map
         _abilLinkCache.Entries.Should().BeEmpty();
         _abilLinkCache.TryGetTemplate("Actor", "RangeAbil", out _).Should().BeFalse();
+        _abilLinkCache.TryGetTemplates("Actor", out _).Should().BeFalse();
         _abilLinkCache.Version.Should().BeGreaterThan(version);
     }
 

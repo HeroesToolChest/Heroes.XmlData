@@ -637,6 +637,67 @@ public sealed class AbilLinkCollectorTests
         GetIds().Should().Equal("AlarakDiscordStrike");
     }
 
+    [TestMethod]
+    public void Parse_SameParserForEachFile_AddsIdsOfEachFile()
+    {
+        // arrange - the parser reuses its buffer for each file, the root attribute abil is the value of its own token
+        StormXmlFileParser parser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader firstReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CActorRange id="RangeAbil" parent="RangeBase" abil="AlarakCounterStrike">
+              <?token id="abil" type="CAbilLink"?>
+              <Abil Link="##abil##" />
+              <AbilArray Link="AlarakDiscordStrike" />
+            </CActorRange>
+            """);
+
+        using XmlReader secondReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="HeroAlarak" />
+            <CActorRange id="AlarakRange" parent="RangeAbil" abil="AlarakSadism" />
+            """);
+
+        // act
+        _ = parser.Parse(firstReader, StormFileHelper.CreateStormFile(), _abilLinkCollector).ToList();
+        _ = parser.Parse(secondReader, StormFileHelper.CreateStormFile(), _abilLinkCollector).ToList();
+
+        // assert
+        GetIds().Should().Equal("AlarakCounterStrike", "AlarakDiscordStrike", "AlarakSadism");
+    }
+
+    [TestMethod]
+    public void Parse_FilesParsedAtTheSameTime_AddsIdsOfEachElement()
+    {
+        // arrange - the second file is parsed while the first one is, so it cannot use the same buffer
+        StormXmlFileParser parser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader firstReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="HeroAlarak"><AbilArray Link="AlarakDiscordStrike" /></CUnit>
+            <CUnit id="HeroAlarakTwo"><AbilArray Link="AlarakLightningSurge" /></CUnit>
+            """);
+
+        using XmlReader secondReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="HeroButcher"><AbilArray Link="ButcherFreshMeat" /></CUnit>
+            """);
+
+        // act
+        using IEnumerator<StormXmlElement> firstElements = parser.Parse(firstReader, StormFileHelper.CreateStormFile(), _abilLinkCollector).GetEnumerator();
+
+        firstElements.MoveNext();
+
+        _ = parser.Parse(secondReader, StormFileHelper.CreateStormFile(), _abilLinkCollector).ToList();
+
+        while (firstElements.MoveNext())
+        {
+        }
+
+        // assert
+        GetIds().Should().Equal("AlarakDiscordStrike", "ButcherFreshMeat", "AlarakLightningSurge");
+    }
+
     private string[] GetIds() => [.. _abilLinkCache.Entries.Where(x => !x.IsDefaultElement).Select(x => x.Value)];
 
     private void Parse(string xml, AbilLinkCollector? abilLinkCollector = null)

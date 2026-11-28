@@ -5,6 +5,9 @@ internal sealed class StormXmlFileParser
     private readonly LayeredElementCache _layeredElementCache;
     private readonly LayeredTextCache _layeredTextCache;
 
+    // reused for each file, so its lists keep their size, it is taken while a file is parsed.
+    private StormXmlRawElement? _rawElement;
+
     public StormXmlFileParser(LayeredElementCache layeredElementCache, LayeredTextCache layeredTextCache)
     {
         _layeredElementCache = layeredElementCache;
@@ -21,30 +24,46 @@ internal sealed class StormXmlFileParser
     public IEnumerable<StormXmlElement> Parse(XmlReader reader, StormFile stormFile, AbilLinkCollector? abilLinkCollector = null)
     {
         // reused for each root element
-        StormXmlRawElement? rawElement = abilLinkCollector is null ? null : new StormXmlRawElement();
+        StormXmlRawElement? rawElement = null;
 
-        reader.MoveToContent(); // <Catalog>
-        reader.Read();
-
-        while (!reader.EOF && reader.NodeType != XmlNodeType.EndElement)
+        if (abilLinkCollector is not null)
         {
-            if (reader.NodeType != XmlNodeType.Element)
+            // taken while this file is parsed, so a file that is parsed before this one is done (the elements are parsed as they are enumerated) gets its own
+            rawElement = _rawElement ?? new StormXmlRawElement();
+            _rawElement = null;
+        }
+
+        try
+        {
+            reader.MoveToContent(); // <Catalog>
+            reader.Read();
+
+            while (!reader.EOF && reader.NodeType != XmlNodeType.EndElement)
             {
-                reader.Read();
-                continue;
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    reader.Read();
+                    continue;
+                }
+
+                rawElement?.Begin(reader.LocalName);
+
+                StormXmlMember stormXmlMember = ParseElement(reader, rawElement: rawElement);
+
+                if (rawElement is not null)
+                    abilLinkCollector!.Collect(rawElement);
+
+                if (stormXmlMember.Name.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal))
+                    yield return new StormXmlConstElement(stormXmlMember, stormFile);
+                else
+                    yield return new StormXmlElement(stormXmlMember, stormFile);
             }
-
-            rawElement?.Begin(reader.LocalName);
-
-            StormXmlMember stormXmlMember = ParseElement(reader, rawElement: rawElement);
-
+        }
+        finally
+        {
+            // for the next file
             if (rawElement is not null)
-                abilLinkCollector!.Collect(rawElement);
-
-            if (stormXmlMember.Name.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal))
-                yield return new StormXmlConstElement(stormXmlMember, stormFile);
-            else
-                yield return new StormXmlElement(stormXmlMember, stormFile);
+                _rawElement = rawElement;
         }
     }
 

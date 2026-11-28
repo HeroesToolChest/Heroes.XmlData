@@ -18,7 +18,7 @@ public sealed class StormXmlRawElementTests
 
         // assert
         rawElement.Name.Should().Be("CUnit");
-        rawElement.Attributes.Should().Equal(
+        rawElement.Attributes.ToArray().Should().Equal(
             new StormXmlRawAttribute(null, "CUnit", "id", "HeroAlarak"),
             new StormXmlRawAttribute("CUnit", "AbilArray", "Link", "AlarakDiscordStrike"),
             new StormXmlRawAttribute("CardLayouts", "LayoutButtons", "AbilCmd", "AlarakSadism,Execute"),
@@ -54,7 +54,7 @@ public sealed class StormXmlRawElementTests
 
         // assert
         rawElement.Name.Should().Be("CUnit");
-        rawElement.Attributes.Should().BeEmpty();
+        rawElement.Attributes.IsEmpty.Should().BeTrue();
         rawElement.Tokens.Should().BeEmpty();
     }
 }
