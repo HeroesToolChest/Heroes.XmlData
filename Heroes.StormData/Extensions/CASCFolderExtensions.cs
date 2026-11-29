@@ -2,7 +2,7 @@
 
 internal static class CASCFolderExtensions
 {
-    // the same separators CASCLib splits on when it builds its folder tree
+    // the same separators the storage's folder tree is built with (see CASCStorage)
     private static readonly char[] _pathSeparators = ['/', '\\'];
 
     /// <summary>
@@ -66,7 +66,7 @@ internal static class CASCFolderExtensions
             currentFolder = GetOrAddFolder(currentFolder, paths[i]);
         }
 
-        currentFolder.Files[paths[^1]] = new CASCFile(ComputeHash(filePath), filePath);
+        currentFolder.Files[paths[^1]] = new CASCFile(filePath);
     }
 
     private static CASCFolder GetOrAddFolder(CASCFolder folder, string name)
@@ -79,14 +79,6 @@ internal static class CASCFolderExtensions
         folder.Folders[name] = newFolder;
 
         return newFolder;
-    }
-
-    // the same hash CASC uses for a file name; Jenkins96 keeps state, so it is not shared
-    private static ulong ComputeHash(string filePath)
-    {
-        using Jenkins96 hasher = new();
-
-        return hasher.ComputeHash(filePath);
     }
 
     private static string[] SplitPath(string path) => path.Split(_pathSeparators, StringSplitOptions.RemoveEmptyEntries);

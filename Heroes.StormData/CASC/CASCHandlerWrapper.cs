@@ -1,15 +1,17 @@
-﻿namespace Heroes.StormData.CASC;
+namespace Heroes.StormData.CASC;
 
 internal sealed class CASCHandlerWrapper : ICASCHandlerWrapper
 {
-    private readonly CASCHandler _caschandler;
+    private readonly CASCStorage _cascStorage;
 
-    public CASCHandlerWrapper(CASCHandler cascHandler)
+    public CASCHandlerWrapper(CASCStorage cascStorage)
     {
-        _caschandler = cascHandler;
+        _cascStorage = cascStorage;
     }
 
-    public bool FileExists(string file) => _caschandler.FileExists(file);
+    public bool FileExists(string file) => _cascStorage.FileExists(file);
 
-    public Stream? OpenFile(string name) => _caschandler.OpenFile(name);
+    public Stream? OpenFile(string name) => _cascStorage.OpenFile(name);
+
+    public IDisposable? PrefetchFiles(IEnumerable<string> files) => _cascStorage.Prefetch(files);
 }

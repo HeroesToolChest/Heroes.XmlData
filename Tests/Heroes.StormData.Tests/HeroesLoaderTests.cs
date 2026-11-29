@@ -105,13 +105,13 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
-    public void LoadWithCASC_CASCHandlerIsNull_ThrowsArgumentNullException()
+    public void LoadWithCASC_CASCStorageIsNull_ThrowsArgumentNullException()
     {
         // act
         Action act = () => HeroesLoader.LoadWithCASC(null!);
 
         // assert
-        act.Should().Throw<ArgumentNullException>().WithParameterName("cascHandler");
+        act.Should().Throw<ArgumentNullException>().WithParameterName("cascStorage");
     }
 
     [TestMethod]
@@ -125,6 +125,59 @@ public sealed class HeroesLoaderTests
 
         // assert
         act.Should().Throw<ArgumentNullException>().WithParameterName("cascConfig");
+    }
+
+    [TestMethod]
+    public void OpenCASCStorage_HttpClientIsNull_ThrowsArgumentNullException()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+
+        // act
+        Action act = () => HeroesLoader.OpenCASCStorage(cascConfig, null!);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow(" ")]
+    public void GetCASCConfig_PathIsNullOrWhiteSpace_ThrowsArgumentException(string? path)
+    {
+        // act
+        Action act = () => HeroesLoader.GetCASCConfig(path!);
+
+        // assert
+        act.Should().Throw<ArgumentException>().WithParameterName("pathToHeroesDirectory");
+    }
+
+    [TestMethod]
+    public void GetCASCConfig_Path_ReturnsLocalConfig()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+
+        // assert
+        cascConfig.HeroesDirectoryPath.Should().Be("heroes");
+        cascConfig.Product.Should().Be(HeroesLoader.ProductName);
+        cascConfig.IsOnline.Should().BeFalse();
+        cascConfig.DownloadMissingLocalFiles.Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow(false, HeroesLoader.ProductName)]
+    [DataRow(true, HeroesLoader.ProductPtrName)]
+    public void GetOnlineCASCConfig_IsPtr_ReturnsOnlineConfigForProduct(bool isPtr, string product)
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(isPtr);
+
+        // assert
+        cascConfig.HeroesDirectoryPath.Should().BeNull();
+        cascConfig.Product.Should().Be(product);
+        cascConfig.IsOnline.Should().BeTrue();
     }
 
     [TestMethod]

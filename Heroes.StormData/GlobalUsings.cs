@@ -1,4 +1,3 @@
-﻿global using CASCLib;
 global using Heroes.LocaleText;
 global using Heroes.MpqTool;
 global using Heroes.StormData.Cache;
@@ -31,3 +30,4 @@ global using System.IO.Abstractions;
 global using System.Text;
 global using System.Text.Json;
 global using System.Xml;
+global using TACTLib;

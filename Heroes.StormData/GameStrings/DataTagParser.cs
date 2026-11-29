@@ -1,4 +1,3 @@
-﻿using System.Text;
 using U8Xml;
 
 namespace Heroes.StormData.GameStrings;

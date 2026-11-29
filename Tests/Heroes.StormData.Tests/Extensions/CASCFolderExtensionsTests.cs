@@ -395,40 +395,6 @@ public sealed class CASCFolderExtensionsTests
     }
 
     [TestMethod]
-    public void AddFile_SamePath_HasSameHash()
-    {
-        // arrange
-        CASCFolder cascFolder1 = new("name");
-        CASCFolder cascFolder2 = new("name");
-
-        // act
-        cascFolder1.AddFile(string.Join('/', "this", "is", "file.txt"));
-        cascFolder2.AddFile(string.Join('/', "this", "is", "file.txt"));
-
-        // assert
-        ulong hash1 = cascFolder1.GetFolder("this").GetFolder("is").GetFile("file.txt").Hash;
-        ulong hash2 = cascFolder2.GetFolder("this").GetFolder("is").GetFile("file.txt").Hash;
-
-        hash1.Should().Be(hash2);
-    }
-
-    [TestMethod]
-    public void AddFile_DifferentPaths_HaveDifferentHashes()
-    {
-        // arrange
-        CASCFolder cascFolder = new("name");
-
-        // act
-        cascFolder.AddFile(string.Join('/', "this", "is", "file1.txt"));
-        cascFolder.AddFile(string.Join('/', "this", "is", "file2.txt"));
-
-        // assert
-        CASCFolder currentFolder2 = cascFolder.GetFolder("this").GetFolder("is");
-
-        currentFolder2.GetFile("file1.txt").Hash.Should().NotBe(currentFolder2.GetFile("file2.txt").Hash);
-    }
-
-    [TestMethod]
     [DataRow("")]
     [DataRow("/")]
     public void AddFile_NoFileName_AddsNothing(string filePath)

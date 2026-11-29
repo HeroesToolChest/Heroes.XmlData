@@ -2,10 +2,10 @@
 
 internal sealed class CASCHeroesStorage : ICASCHeroesStorage
 {
-    public CASCHeroesStorage(CASCHandler cascHandler, CASCFolder cascFolderRoot)
+    public CASCHeroesStorage(CASCStorage cascStorage)
     {
-        CASCHandlerWrapper = new CASCHandlerWrapper(cascHandler);
-        CASCFolderRoot = cascFolderRoot;
+        CASCHandlerWrapper = new CASCHandlerWrapper(cascStorage);
+        CASCFolderRoot = cascStorage.Root;
     }
 
     public ICASCHandlerWrapper CASCHandlerWrapper { get; }

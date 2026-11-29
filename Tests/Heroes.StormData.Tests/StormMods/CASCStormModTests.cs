@@ -208,6 +208,49 @@ public sealed class CASCStormModTests
     }
 
     [TestMethod]
+    public void LoadStormFiles_FilesInStormMod_PrefetchesEveryFileThatIsOpened()
+    {
+        // arrange
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "AurielData.xml"), "$AurielConst");
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "Skins", "AurielSkinData.xml"), "$AurielSkinConst");
+        AddCASCFile(
+            Path.Combine(_baseStormDataPath, "GameData.xml"),
+            """
+            <Includes>
+              <Catalog path="GameData/Skins/AurielSkinData.xml" />
+            </Includes>
+            """);
+        AddCASCFile(Path.Combine(_baseStormDataPath, "GameData", "Assets.txt"), "UI/Empty=");
+        AddCASCFile(Path.Combine(_baseStormDataPath, "UI", "FontStyles.StormStyle"), "<StyleFile />");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+
+        // act
+        cascStormMod.LoadStormFiles();
+
+        // assert
+        _cascHandlerWrapper.OpenedFiles.Should().NotBeEmpty();
+
+        // the lookup is case-insensitive, like the storage
+        _cascHandlerWrapper.OpenedFiles.Should().OnlyContain(x => _cascHandlerWrapper.PrefetchedFiles.Contains(FakeCASCHandlerWrapper.Normalize(x)));
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_FilesInStormMod_PrefetchesBeforeOpeningAndReleasesAfter()
+    {
+        // arrange
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "AurielData.xml"), "$AurielConst");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+
+        // act
+        cascStormMod.LoadStormFiles();
+
+        // assert
+        _cascHandlerWrapper.Events.Should().Equal("prefetch", "open", "release");
+    }
+
+    [TestMethod]
     public void LoadStormFiles_GameDataXmlFileListsFileInGameDataDirectory_LoadsItOnce()
     {
         // arrange
@@ -824,13 +867,20 @@ public sealed class CASCStormModTests
 
     /// <summary>
     /// Opens files like the CASC storage: the lookup is case-insensitive, '/' and '\' are the same, and a missing file throws a
-    /// <see cref="FileNotFoundException"/> (as <see cref="CASCConfig.ThrowOnFileNotFound"/> is set by the loader).
+    /// <see cref="FileNotFoundException"/> (as CASCLib's ThrowOnFileNotFound did, so the stormmod has to check first).
     /// </summary>
     private sealed class FakeCASCHandlerWrapper : ICASCHandlerWrapper
     {
         private readonly Dictionary<string, byte[]> _filesByPath = new(StringComparer.OrdinalIgnoreCase);
 
         public List<string> OpenedFiles { get; } = [];
+
+        public HashSet<string> PrefetchedFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        // "prefetch", "open", and "release" in the order they happened
+        public List<string> Events { get; } = [];
+
+        public static string Normalize(string path) => path.Replace('/', '\\');
 
         public void AddFile(string path, string content) => _filesByPath[Normalize(path)] = Encoding.UTF8.GetBytes(content);
 
@@ -842,10 +892,24 @@ public sealed class CASCStormModTests
                 throw new FileNotFoundException("File not found in the CASC storage.", name);
 
             OpenedFiles.Add(name);
+            Events.Add("open");
 
             return new MemoryStream(data);
         }
 
-        private static string Normalize(string path) => path.Replace('/', '\\');
+        public IDisposable? PrefetchFiles(IEnumerable<string> files)
+        {
+            foreach (string file in files)
+                PrefetchedFiles.Add(Normalize(file));
+
+            Events.Add("prefetch");
+
+            return new ReleaseScope(Events);
+        }
+
+        private sealed class ReleaseScope(List<string> events) : IDisposable
+        {
+            public void Dispose() => events.Add("release");
+        }
     }
 }

@@ -1,3 +1,5 @@
+using TACTLib.Client;
+
 namespace Heroes.StormData;
 
 /// <summary>
@@ -15,7 +17,7 @@ namespace Heroes.StormData;
 /// <see cref="TryGetFile(string?, string?, out Stream?)"/>, and their overloads) only read from the source, so they can be called from more than one thread.
 /// </para>
 /// <para>
-/// For a CASC source, the caller opens the storage with <see cref="OpenCASCStorage(CASCConfig, HttpClient, ProgressReporter?)"/>, owns it, and disposes of it.
+/// For a CASC source, the caller opens the storage with <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, owns it, and disposes of it.
 /// An instance only reads from it, so it must not be used after the storage is disposed.
 /// </para>
 /// </remarks>
@@ -59,13 +61,13 @@ public sealed class HeroesLoader
         StormCatalog = new StormCatalog(heroesSource.SourceContainer.LayeredDataStorage);
     }
 
-    private HeroesLoader(IHeroesSource heroesSource, CASCConfig cascConfig)
+    private HeroesLoader(IHeroesSource heroesSource, CASCStorage cascStorage)
     {
         _heroesSource = heroesSource;
 
         RootDirectory = heroesSource.ModsDirectoryPath;
-        HeroesVersion = cascConfig.VersionName;
-        IsPtr = cascConfig.Product == ProductPtrName;
+        HeroesVersion = cascStorage.VersionName;
+        IsPtr = cascStorage.Product == ProductPtrName;
 
         StormCatalog = new StormCatalog(heroesSource.SourceContainer.LayeredDataStorage);
     }
@@ -82,7 +84,7 @@ public sealed class HeroesLoader
     /// <summary>
     /// Gets the version of the loaded Heroes of the Storm data, or <see langword="null"/> if it is unknown.
     /// <para>
-    /// For a CASC source, this is from the <see cref="CASCConfig"/>. For a file source, this is from the <see cref="ModsInfoFile"/>.
+    /// For a CASC source, this is from the <see cref="CASCStorage"/>. For a file source, this is from the <see cref="ModsInfoFile"/>.
     /// </para>
     /// </summary>
     public string? HeroesVersion { get; }
@@ -90,7 +92,7 @@ public sealed class HeroesLoader
     /// <summary>
     /// Gets a value indicating whether the data is from the PTR.
     /// <para>
-    /// For a CASC source, this is from the <see cref="CASCConfig"/>. For a file source, this is from the <see cref="ModsInfoFile"/>,
+    /// For a CASC source, this is from the <see cref="CASCStorage"/>. For a file source, this is from the <see cref="ModsInfoFile"/>,
     /// and is <see langword="false"/> if there is none.
     /// </para>
     /// </summary>
@@ -133,58 +135,91 @@ public sealed class HeroesLoader
     public StormLocale? GameStringsLocale => StormCatalog.GameStringsLocale;
 
     /// <summary>
-    /// Helper method to get a <see cref="CASCConfig"/> from a local Heroes of the Storm directory.
+    /// Gets a <see cref="CASCStorageConfig"/> to open the CASC storage of a local Heroes of the Storm installation.
     /// </summary>
-    /// <param name="pathToHeroesDirectory">The path to the Heroes of the Storm directory.</param>
-    /// <param name="loggerOptions">Logging options for the casclib.</param>
-    /// <returns>A <see cref="CASCConfig"/> instance.</returns>
-    public static CASCConfig GetCASCConfig(string pathToHeroesDirectory, ILoggerOptions? loggerOptions = null)
+    /// <param name="pathToHeroesDirectory">The path to the Heroes of the Storm directory, which has the <c>.build.info</c> file.</param>
+    /// <returns>A <see cref="CASCStorageConfig"/> instance, to pass to <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="pathToHeroesDirectory"/> is <see langword="null"/>, empty, or white space.</exception>
+    /// <remarks>
+    /// Nothing is read until the storage is opened. Set <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> to download a file that is missing from the installation.
+    /// </remarks>
+    public static CASCStorageConfig GetCASCConfig(string pathToHeroesDirectory)
     {
-        return CASCConfig.LoadLocalStorageConfig(pathToHeroesDirectory, ProductName, loggerOptions ?? new HeroesLoggerOptions());
+        ArgumentException.ThrowIfNullOrWhiteSpace(pathToHeroesDirectory);
+
+        return CASCStorageConfig.ForLocal(pathToHeroesDirectory);
     }
 
     /// <summary>
-    /// Helper method to get a <see cref="CASCConfig"/> from Blizzard's online servers.
+    /// Gets a <see cref="CASCStorageConfig"/> to open the CASC storage from Blizzard's online servers.
     /// </summary>
-    /// <param name="httpClient">An instance of <see cref="HttpClient"/>.</param>
     /// <param name="isPtr">Set to <see langword="true"/> to download from ptr.</param>
-    /// <param name="loggerOptions">Logging options for the casclib.</param>
-    /// <returns>A <see cref="CASCConfig"/> instance.</returns>
-    public static CASCConfig GetOnlineCASCConfig(HttpClient httpClient, bool isPtr = false, ILoggerOptions? loggerOptions = null)
+    /// <returns>A <see cref="CASCStorageConfig"/> instance, to pass to <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>.</returns>
+    /// <remarks>
+    /// Nothing is downloaded until the storage is opened.
+    /// </remarks>
+    public static CASCStorageConfig GetOnlineCASCConfig(bool isPtr = false)
     {
-        return CASCConfig.LoadOnlineStorageConfig(isPtr ? ProductPtrName : ProductName, "us", httpClient, false, loggerOptions ?? new HeroesLoggerOptions());
+        return CASCStorageConfig.ForOnline(isPtr);
     }
 
     /// <summary>
-    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCHandler, HeroesLoaderOptions?)"/>.
+    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?)"/>.
     /// </summary>
-    /// <param name="cascConfig">The <see cref="CASCConfig"/> to determine on how to load data from the data files.</param>
-    /// <param name="httpClient">An instance of <see cref="HttpClient"/>. Needed for both local and online.</param>
-    /// <param name="progressReporter">Used to report the progress of opening the CASC storage.</param>
+    /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
+    /// <param name="httpClient">
+    /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// </param>
+    /// <param name="progress">
+    /// Where the progress of opening the storage is reported, one <see cref="ProgressStage"/> after another, or <see langword="null"/> to not report it.
+    /// See <see cref="ClientCreateArgs.Progress"/>.
+    /// </param>
     /// <returns>
     /// The opened CASC storage, with its file names loaded. The caller owns it: a local storage keeps its data files open until it is disposed,
     /// so dispose of it when done with the <see cref="HeroesLoader"/> instances that use it.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
-    public static CASCHandler OpenCASCStorage(CASCConfig cascConfig, HttpClient httpClient, ProgressReporter? progressReporter = null)
+    /// <remarks>
+    /// An online storage downloads its indices, encoding table and root file when it is opened (about 150 MB), and each file when it is read,
+    /// unless they are in the <see cref="CASCStorageConfig.CacheDirectory"/>.
+    /// </remarks>
+    public static CASCStorage OpenCASCStorage(CASCStorageConfig cascConfig, HttpClient httpClient, IProgress<ProgressInfo>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(cascConfig);
         ArgumentNullException.ThrowIfNull(httpClient);
 
-        CASCHandler cascHandler = CASCHandler.OpenStorage(cascConfig, httpClient: httpClient, worker: progressReporter);
+        return CASCStorage.Open(cascConfig, httpClient, progress);
+    }
 
-        try
-        {
-            cascHandler.Root.LoadListFile(string.Empty, progressReporter);
-        }
-        catch
-        {
-            // the caller never gets the handler, so close it here
-            cascHandler.Dispose();
-            throw;
-        }
+    /// <summary>
+    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?)"/>.
+    /// The same as <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, but the downloads are asynchronous.
+    /// </summary>
+    /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
+    /// <param name="httpClient">
+    /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// </param>
+    /// <param name="progress">
+    /// Where the progress of opening the storage is reported, one <see cref="ProgressStage"/> after another, or <see langword="null"/> to not report it.
+    /// See <see cref="ClientCreateArgs.Progress"/>.
+    /// </param>
+    /// <param name="cancellationToken">A token to cancel opening the storage.</param>
+    /// <returns>
+    /// The opened CASC storage, with its file names loaded. The caller owns it: a local storage keeps its data files open until it is disposed,
+    /// so dispose of it when done with the <see cref="HeroesLoader"/> instances that use it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <remarks>
+    /// Only opening the storage is asynchronous; the files read afterwards (by the load methods) are read synchronously.
+    /// For an online storage, the load methods download each <c>stormmod</c>'s files, and the depot cache, several at a time before reading them.
+    /// </remarks>
+    public static Task<CASCStorage> OpenCASCStorageAsync(CASCStorageConfig cascConfig, HttpClient httpClient, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cascConfig);
+        ArgumentNullException.ThrowIfNull(httpClient);
 
-        return cascHandler;
+        return CASCStorage.OpenAsync(cascConfig, httpClient, progress, cancellationToken);
     }
 
     /// <summary>
@@ -247,40 +282,38 @@ public sealed class HeroesLoader
     /// <summary>
     /// Gets an instance of the <see cref="HeroesLoader"/> class. Sets the source of data to be loaded from a CASC storage, locally or online.
     /// </summary>
-    /// <param name="cascHandler">
-    /// The opened CASC storage, from <see cref="OpenCASCStorage(CASCConfig, HttpClient, ProgressReporter?)"/>.
+    /// <param name="cascStorage">
+    /// The opened CASC storage, from <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>.
     /// The caller owns it: dispose of it when done with the returned <see cref="HeroesLoader"/>, not before.
     /// </param>
     /// <param name="options">
     /// If not <see langword="null"/>, the data is loaded as described by <see cref="Load(HeroesLoaderOptions)"/>. Otherwise nothing is loaded yet.
     /// They are checked before anything is read from the storage, except whether <see cref="HeroesLoaderOptions.MapTitle"/> exists, which needs the storage.
     /// </param>
-    /// <returns>A <see cref="HeroesLoader"/> instance that reads from <paramref name="cascHandler"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="cascHandler"/> is <see langword="null"/>.</exception>
+    /// <returns>A <see cref="HeroesLoader"/> instance that reads from <paramref name="cascStorage"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cascStorage"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="HeroesLoaderOptions.MapTitle"/> is empty or white space.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="HeroesLoaderOptions.GameStringsLocale"/> is not a defined <see cref="StormLocale"/> value.</exception>
     /// <exception cref="KeyNotFoundException"><see cref="HeroesLoaderOptions.MapTitle"/> was not found.</exception>
     /// <remarks>
-    /// The returned instance does not dispose <paramref name="cascHandler"/>, including when this throws.
-    /// After <paramref name="cascHandler"/> is disposed, the methods that read from a local storage throw an <see cref="ObjectDisposedException"/>.
+    /// The returned instance does not dispose <paramref name="cascStorage"/>, including when this throws.
+    /// After <paramref name="cascStorage"/> is disposed, the methods that read from the storage throw an <see cref="ObjectDisposedException"/>.
     /// <code>
-    /// using CASCHandler cascHandler = HeroesLoader.OpenCASCStorage(cascConfig, httpClient);
-    /// HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascHandler);
+    /// using CASCStorage cascStorage = HeroesLoader.OpenCASCStorage(cascConfig, httpClient);
+    /// HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascStorage);
     /// </code>
     /// </remarks>
-    public static HeroesLoader LoadWithCASC(CASCHandler cascHandler, HeroesLoaderOptions? options = null)
+    public static HeroesLoader LoadWithCASC(CASCStorage cascStorage, HeroesLoaderOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(cascHandler);
+        ArgumentNullException.ThrowIfNull(cascStorage);
 
-        // checked before the storage tree is built, which can take a while
+        // checked before anything is read from the storage
         if (options is not null)
             ThrowIfOptionsNotValid(options);
 
-        CASCFolder cascFolderRoot = cascHandler.Root.SetFlags(LocaleFlags.All);
+        CASCHeroesSource cascHeroesSource = new(SourceConstants.DefaultModsDirectory, new StormModFactory(), new CASCHeroesStorage(cascStorage));
 
-        CASCHeroesSource cascHeroesSource = new(SourceConstants.DefaultModsDirectory, new StormModFactory(), new CASCHeroesStorage(cascHandler, cascFolderRoot));
-
-        return Create(new HeroesLoader(cascHeroesSource, cascHandler.Config), options);
+        return Create(new HeroesLoader(cascHeroesSource, cascStorage), options);
     }
 
     /// <summary>

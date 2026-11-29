@@ -1,5 +1,4 @@
 global using AwesomeAssertions;
-global using CASCLib;
 global using Heroes.LocaleText;
 global using Heroes.StormData.Cache;
 global using Heroes.StormData.Cache.Elements;

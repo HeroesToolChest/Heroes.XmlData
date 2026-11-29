@@ -17,26 +17,35 @@ internal sealed class CASCDepotCache : DepotCacheBase<ICASCHeroesSource>
         if (!HeroesSource.CASCHeroesStorage.CASCFolderRoot.TryGetLastDirectory(DepotCacheDirectoryPath, out CASCFolder? depotCacheFolder))
             return;
 
-        // find the s2mv files first
-        foreach (CASCFile file in GetDepotCacheFiles(depotCacheFolder))
+        List<CASCFile> depotCacheFiles = [.. GetDepotCacheFiles(depotCacheFolder)];
+        ICASCHandlerWrapper cascHandlerWrapper = HeroesSource.CASCHeroesStorage.CASCHandlerWrapper;
+
+        // find the s2mv files first; for an online storage, each group is downloaded at the same time before it is read
+        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MVFile(file.FullName)).Select(file => file.FullName)))
         {
-            if (!IsS2MVFile(file.FullName))
-                continue;
+            foreach (CASCFile file in depotCacheFiles)
+            {
+                if (!IsS2MVFile(file.FullName))
+                    continue;
 
-            using Stream s2mvFile = OpenFile(file.FullName);
+                using Stream s2mvFile = OpenFile(file.FullName);
 
-            AddS2MVFile(s2mvFile, file.FullName);
+                AddS2MVFile(s2mvFile, file.FullName);
+            }
         }
 
         // then the s2ma files, which are the map stormmod files
-        foreach (CASCFile file in GetDepotCacheFiles(depotCacheFolder))
+        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MAFile(file.FullName)).Select(file => file.FullName)))
         {
-            if (!IsS2MAFile(file.FullName))
-                continue;
+            foreach (CASCFile file in depotCacheFiles)
+            {
+                if (!IsS2MAFile(file.FullName))
+                    continue;
 
-            using Stream s2maFile = OpenFile(file.FullName);
+                using Stream s2maFile = OpenFile(file.FullName);
 
-            AddS2maFile(s2maFile, file.FullName);
+                AddS2maFile(s2maFile, file.FullName);
+            }
         }
     }
 

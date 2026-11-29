@@ -1,5 +1,3 @@
-﻿using System.Text;
-
 namespace Heroes.StormData.Text;
 
 internal sealed class KeyValueTextReader : IDisposable

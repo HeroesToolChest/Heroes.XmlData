@@ -7,6 +7,13 @@ internal sealed class CASCStormMod : StormModBase<ICASCHeroesSource>
     {
     }
 
+    public override void LoadStormFiles()
+    {
+        // for an online storage, the files read by the load are downloaded at the same time first, instead of one at a time as they are read
+        using (HeroesSource.CASCHeroesStorage.CASCHandlerWrapper.PrefetchFiles(GetFilesToPrefetch()))
+            base.LoadStormFiles();
+    }
+
     protected override void LoadGameDataDirectory()
     {
         if (!TryGetCASCFolder(GameDataDirectoryPath, out CASCFolder? gameDataFolder))
@@ -87,4 +94,20 @@ internal sealed class CASCStormMod : StormModBase<ICASCHeroesSource>
 
     private bool TryGetCASCFolder(string directoryPath, [NotNullWhen(true)] out CASCFolder? cascFolder) =>
         HeroesSource.CASCHeroesStorage.CASCFolderRoot.TryGetLastDirectory(directoryPath, out cascFolder);
+
+    // the files that LoadStormFiles reads: the single files, and the XML files of the gamedata directory including its subdirectories,
+    // where the files listed in the gamedata.xml file are. The layout and asset files are only listed, not read.
+    private IEnumerable<string> GetFilesToPrefetch()
+    {
+        yield return FontStylesFilePath;
+        yield return AssetsTextFilePath;
+        yield return GameDataXmlFilePath;
+        yield return IncludesXmlFilePath;
+
+        if (!TryGetCASCFolder(GameDataDirectoryPath, out CASCFolder? gameDataFolder))
+            yield break;
+
+        foreach (string filePath in GetFilePaths(gameDataFolder, GameDataDirectoryPath, XmlFileExtension))
+            yield return filePath;
+    }
 }
