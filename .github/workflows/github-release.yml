@@ -8,7 +8,7 @@ jobs:
     permissions:
       contents: write
     with:
-      app-name: Heroes.XmlData
+      app-name: Heroes.StormData
       artifacts-workflow: build.yml
       github-release-env: Github Release
       github-release-url: https://github.com/HeroesToolChest/Heroes.XmlData/releases

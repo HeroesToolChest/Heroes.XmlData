@@ -10,8 +10,8 @@ jobs:
         8.0.X
         9.0.X
         10.0.X
-      main-project: Heroes.XmlData/Heroes.XmlData.csproj
-      artifact-name-prefix: Heroes.XmlData
+      main-project: Heroes.StormData/Heroes.StormData.csproj
+      artifact-name-prefix: Heroes.StormData
       is-tool: false
     secrets:
       es-username: ${{ secrets.ES_USERNAME }}
