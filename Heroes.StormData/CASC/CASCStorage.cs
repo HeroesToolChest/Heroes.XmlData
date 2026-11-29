@@ -266,7 +266,10 @@ public sealed class CASCStorage : IDisposable
         {
             createArgs.CustomNGDPClient = new RibbitHttpClient(ClientCreateArgs.US_RIBBIT, httpClient);
 
-            HttpCDNClient httpCDNClient = new(httpClient);
+            HttpCDNClient httpCDNClient = new(httpClient)
+            {
+                BodyReadIdleTimeout = config.BodyReadIdleTimeout,
+            };
             createArgs.CustomCDNClient = string.IsNullOrWhiteSpace(config.CacheDirectory) ? httpCDNClient : new CachingCDNClient(httpCDNClient, config.CacheDirectory);
         }
 

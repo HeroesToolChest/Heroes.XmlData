@@ -181,6 +181,49 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void GetCASCConfig_Path_BodyReadIdleTimeoutIs30Seconds()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+
+        // assert
+        cascConfig.BodyReadIdleTimeout.Should().Be(TimeSpan.FromSeconds(30));
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    public void BodyReadIdleTimeout_PositiveOrInfinite_IsSet(int milliseconds)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+        TimeSpan timeout = TimeSpan.FromMilliseconds(milliseconds);
+
+        // act
+        cascConfig.BodyReadIdleTimeout = timeout;
+
+        // assert
+        cascConfig.BodyReadIdleTimeout.Should().Be(timeout);
+    }
+
+    [TestMethod]
+    [DataRow(0L)]
+    [DataRow(-2L)]
+    [DataRow(int.MaxValue + 1L)]
+    public void BodyReadIdleTimeout_NotPositiveOrTooLarge_ThrowsArgumentOutOfRangeException(long milliseconds)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => cascConfig.BodyReadIdleTimeout = TimeSpan.FromMilliseconds(milliseconds);
+
+        // assert
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("value");
+    }
+
+    [TestMethod]
     public void LoadMapMod_MapTitleInDifferentCase_LoadedMapTitleIsTheMapsTitle()
     {
         // arrange

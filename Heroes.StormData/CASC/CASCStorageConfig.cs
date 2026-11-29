@@ -1,4 +1,5 @@
 using TACTLib.Client;
+using TACTLib.Protocol;
 
 namespace Heroes.StormData.CASC;
 
@@ -68,6 +69,31 @@ public sealed class CASCStorageConfig
     /// </para>
     /// </summary>
     public string? LogFilePath { get; set; } = DefaultLogFilePath;
+
+    /// <summary>
+    /// Gets or sets how long a download from Blizzard's online servers can go without receiving any data before it is abandoned and the next server is tried.
+    /// It restarts each time data arrives, so a slow download that keeps receiving data is not abandoned. The default is 30 seconds.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> turns it off.
+    /// <para>
+    /// It is used for an online storage, and for a local storage with <see cref="DownloadMissingLocalFiles"/> set. It covers reading the body of a download;
+    /// <see cref="HttpClient.Timeout"/> of the <see cref="HttpClient"/> passed to <see cref="HeroesLoader.OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>
+    /// only covers waiting for the response headers. With <see cref="HeroesLoader.OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>
+    /// a stalled download can be abandoned up to the <see cref="SocketsHttpHandler.ResponseDrainTimeout"/> of the <see cref="HttpClient"/>'s handler later
+    /// (2 seconds by default).
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive and is not <see cref="Timeout.InfiniteTimeSpan"/>, or it is more than <see cref="int.MaxValue"/> milliseconds.</exception>
+    public TimeSpan BodyReadIdleTimeout
+    {
+        get;
+        set
+        {
+            if (value != Timeout.InfiniteTimeSpan && (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue))
+                throw new ArgumentOutOfRangeException(nameof(value), value, $"The value must be positive and at most {int.MaxValue} milliseconds, or {nameof(Timeout)}.{nameof(Timeout.InfiniteTimeSpan)}.");
+
+            field = value;
+        }
+    } = HttpCDNClient.DefaultBodyReadIdleTimeout;
 
     internal static CASCStorageConfig ForLocal(string heroesDirectoryPath) => new(heroesDirectoryPath, HeroesLoader.ProductName, false);
 
