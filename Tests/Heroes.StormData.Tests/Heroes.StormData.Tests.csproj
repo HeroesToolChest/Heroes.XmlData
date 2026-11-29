@@ -27,7 +27,7 @@
   </ItemGroup>
     
   <ItemGroup>
-    <ProjectReference Include="..\..\CascLib\CascLib\CascLib.csproj" />
+    <ProjectReference Include="..\..\..\Heroes.TACTLib\TACTLib\TACTLib.csproj" />
     <ProjectReference Include="..\..\Heroes.StormData\Heroes.StormData.csproj" />
   </ItemGroup>
 

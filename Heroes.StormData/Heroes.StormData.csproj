@@ -35,7 +35,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CascLib\CascLib\CascLib.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\..\Heroes.TACTLib\TACTLib\TACTLib.csproj" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
