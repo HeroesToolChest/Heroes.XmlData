@@ -124,13 +124,13 @@ public class KeyValueTextReaderTests
     public void TryRead_BomBytesAfterFirstLine_AreNotStripped()
     {
         // arrange
-        using MemoryStream stream = ToStream("a=1\n﻿b=2");
+        using MemoryStream stream = ToStream("a=1\n\uFEFFb=2");
 
         // act
         List<(string Key, string Value)> results = ReadAll(stream);
 
         // assert
-        results.Should().Equal(("a", "1"), ("﻿b", "2"));
+        results.Should().Equal(("a", "1"), ("\uFEFFb", "2"));
     }
 
     [TestMethod]

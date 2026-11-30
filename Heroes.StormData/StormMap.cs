@@ -50,7 +50,8 @@ public sealed class StormMap
     /// This not always set or is not the correct image. The actual image is actually set from the map's storm layout file.
     /// </para>
     /// <para>
-    /// The file path can be relative to the s2ma file (the mpq file) or the root directory.</para>
+    /// The file path can be relative to the s2ma file (the mpq file) or the root directory.
+    /// </para>
     /// </summary>
     public required string LoadingScreenImagePath { get; init; }
 
