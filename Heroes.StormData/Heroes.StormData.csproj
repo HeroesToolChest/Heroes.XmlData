@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 	  <ImplicitUsings>enable</ImplicitUsings>
 	  <Nullable>enable</Nullable>
 	  <Version>2.0.0-alpha.1</Version>
@@ -35,7 +35,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Heroes.LocaleText" Version="2.0.0-alpha.1" />
+    <PackageReference Include="Heroes.LocaleText" Version="2.0.0-alpha.2" />
     <PackageReference Include="Heroes.MpqTool" Version="1.5.0" />
     <PackageReference Include="StyleCop.Analyzers" Version="1.4.47-beta">
       <PrivateAssets>all</PrivateAssets>
