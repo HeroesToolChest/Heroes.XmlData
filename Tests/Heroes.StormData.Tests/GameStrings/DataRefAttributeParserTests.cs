@@ -94,7 +94,7 @@ public class DataRefAttributeParserTests
     [TestMethod]
     [DataRow(0.1234567, 0.123457)]
     [DataRow(0.0000004, 0)]
-    [DataRow(2.5000005, 2.5)] // midpoint rounds to even
+    [DataRow(0.0078125, 0.007812)] // 1/128, an exact midpoint, rounds to even
     [DataRow(-0.0000001, 0)]
     public void CalculateExpression_ValueHasMoreThanSixDecimals_IsRoundedToSixDecimals(double value, double expected)
     {

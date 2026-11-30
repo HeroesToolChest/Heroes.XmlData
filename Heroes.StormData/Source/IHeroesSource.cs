@@ -20,6 +20,11 @@ internal interface IHeroesSource
     IReadOnlyList<IStormMod> StormMapMods { get; }
 
     /// <summary>
+    /// Gets the custom <c>stormmods</c> in the order they were loaded. Empty if none are loaded.
+    /// </summary>
+    IReadOnlyList<IStormMod> StormCustomMods { get; }
+
+    /// <summary>
     /// Adds the containers of the base <c>stormmods</c> (<c>core</c>, <c>heroes</c>, and <c>heroesdata</c>) and loads their files, in that order,
     /// along with the <c>stormmods</c> they include. It must only be called once, because the data would be added a second time.
     /// </summary>
@@ -52,17 +57,31 @@ internal interface IHeroesSource
     void UnloadStormMapMod();
 
     /// <summary>
-    /// Gets the titles (<c>enUS</c>) of the maps found in the depot cache, sorted by <see cref="StringComparer.OrdinalIgnoreCase"/>. This is empty until the depot cache is loaded.
+    /// Adds the container of a custom <c>stormmod</c> and loads its data into the custom layer, after the custom <c>stormmods</c> that are already loaded.
+    /// Its maps are found by the map methods (<see cref="GetMapTitles"/> and <see cref="TryGetS2MAProperties"/>) before the maps of the depot cache.
+    /// </summary>
+    /// <param name="manualStormMod">The custom <c>stormmod</c>.</param>
+    /// <param name="gameStringsLocale">The locale of the loaded gamestrings, whose gamestrings are loaded from the <c>stormmod</c>, or <see langword="null"/> if none are loaded.</param>
+    void LoadCustomMod(ManualStormMod manualStormMod, StormLocale? gameStringsLocale);
+
+    /// <summary>
+    /// Unloads the custom <c>stormmods</c>, all their data, and their maps.
+    /// </summary>
+    void UnloadCustomMods();
+
+    /// <summary>
+    /// Gets the titles (<c>enUS</c>) of the maps found in the depot cache and the custom <c>stormmods</c>, sorted by <see cref="StringComparer.OrdinalIgnoreCase"/>.
+    /// The depot cache maps are not included until the depot cache is loaded.
     /// </summary>
     /// <returns>A new list of the map titles.</returns>
     IReadOnlyList<string> GetMapTitles();
 
     /// <summary>
-    /// Gets the <see cref="S2MAProperties"/> of a map from the depot cache. Only maps that have a matching <see cref="S2MVProperties"/> are found.
+    /// Gets the <see cref="S2MAProperties"/> of a map from the custom <c>stormmods</c>, then from the depot cache. Only maps that have a matching <see cref="S2MVProperties"/> are found.
     /// </summary>
     /// <param name="mapTitle">The map's title (<c>enUS</c>). Is case-insensitive.</param>
     /// <param name="s2maProperties">When this method returns, contains the <see cref="S2MAProperties"/> of the map, if found; otherwise, <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> if the map was found; otherwise <see langword="false"/>, which is always the case until the depot cache is loaded.</returns>
+    /// <returns><see langword="true"/> if the map was found; otherwise <see langword="false"/>. A depot cache map is not found until the depot cache is loaded.</returns>
     bool TryGetS2MAProperties(string mapTitle, [NotNullWhen(true)] out S2MAProperties? s2maProperties);
 
     /// <summary>

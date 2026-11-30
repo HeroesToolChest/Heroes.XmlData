@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using TACTLib.Client;
+using TACTLib.Config;
 using TACTLib.Core.Product.MNDX;
 using TACTLib.Protocol;
 using TACTLib.Protocol.NGDP;
@@ -27,6 +28,9 @@ public sealed class CASCStorage : IDisposable
 
     // the files of an online storage that are prefetched are downloaded this many at a time
     private const int PrefetchParallelism = 16;
+
+    // the installation info file of a local installation, the same as TACTLib's ClientCreateArgs.InstallInfoFileName
+    private const string BuildInfoFileName = ".build.info";
 
     private readonly ClientHandler _clientHandler;
     private readonly ProductHandler_MNDX _productHandler;
@@ -106,6 +110,41 @@ public sealed class CASCStorage : IDisposable
         _log?.Dispose();
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a directory exists. The path is case-insensitive, and either '/' or '\' may be used as the separator.
+    /// </summary>
+    /// <param name="directory">The path of the directory in the storage (e.g. <c>mods/core.stormmod</c>). <see langword="null"/> or empty is the root of the storage, which always exists.</param>
+    /// <returns><see langword="true"/> if the directory exists; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    public bool DirectoryExists(string? directory)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        return TryGetFolder(directory, out _);
+    }
+
+    /// <summary>
+    /// Gets the paths of the files in a directory and all of its subdirectories. The directory path is case-insensitive, and either '/' or '\' may be used as the separator.
+    /// </summary>
+    /// <param name="directory">The path of the directory in the storage (e.g. <c>mods</c>). <see langword="null"/> or empty is the root of the storage.</param>
+    /// <returns>
+    /// The full paths of the files in the storage, with '/' as the separator (e.g. <c>mods/core.stormmod/base.stormdata/gamedata.xml</c>), which can be passed to
+    /// <see cref="HeroesLoader.GetFile(string, string?)"/> of a <see cref="HeroesLoader"/> that reads from this storage.
+    /// The files of a directory are listed before the files of its subdirectories. The order is otherwise not defined.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    /// <exception cref="DirectoryNotFoundException">The directory was not found.</exception>
+    public IEnumerable<string> EnumerateFiles(string? directory = null)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        // looked up now, so a directory that is not found throws here instead of when the files are enumerated
+        if (!TryGetFolder(directory, out CASCFolder? folder))
+            throw new DirectoryNotFoundException($"Could not find the directory in the CASC storage: {directory}");
+
+        return EnumerateFiles(folder);
+    }
+
     internal static CASCStorage Open(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress)
     {
         IDisposable? log = OpenLog(config);
@@ -141,6 +180,35 @@ public sealed class CASCStorage : IDisposable
         }
 
         return CreateOrDispose(config, clientHandler, log);
+    }
+
+    /// <summary>
+    /// Gets the version of the build that a storage would be opened with, without opening it. See <see cref="HeroesLoader.GetCASCVersion(CASCStorageConfig, HttpClient)"/>.
+    /// </summary>
+    /// <param name="config">Where the storage would be opened from.</param>
+    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with, for an online storage.</param>
+    /// <returns>The version, or <see langword="null"/> if it is not listed.</returns>
+    internal static string? GetVersionName(CASCStorageConfig config, HttpClient httpClient)
+    {
+        if (!config.IsOnline)
+            return GetLocalVersionName(config);
+
+        return GetOnlineVersionName(CreateRibbitClient(httpClient).GetVersion(config.Product, config.Region));
+    }
+
+    /// <summary>
+    /// Gets the version of the build that a storage would be opened with, without opening it. See <see cref="HeroesLoader.GetCASCVersionAsync(CASCStorageConfig, HttpClient, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="config">Where the storage would be opened from.</param>
+    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with, for an online storage.</param>
+    /// <param name="cancellationToken">A token to cancel the download.</param>
+    /// <returns>The version, or <see langword="null"/> if it is not listed.</returns>
+    internal static async Task<string?> GetVersionNameAsync(CASCStorageConfig config, HttpClient httpClient, CancellationToken cancellationToken)
+    {
+        if (!config.IsOnline)
+            return GetLocalVersionName(config);
+
+        return GetOnlineVersionName(await CreateRibbitClient(httpClient).GetVersionAsync(config.Product, config.Region, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -221,6 +289,42 @@ public sealed class CASCStorage : IDisposable
         Parallel.ForEachAsync(files, parallelOptions, PrefetchFileAsync).GetAwaiter().GetResult();
 
         return new PrefetchScope(this, files.ConvertAll(file => file.Path));
+    }
+
+    // the same .build.info file and product lookup that the storage is opened with (see TACTLib's ClientHandler)
+    private static string? GetLocalVersionName(CASCStorageConfig config)
+    {
+        string buildInfoFilePath = Path.Combine(config.HeroesDirectoryPath!, BuildInfoFileName);
+
+        if (!File.Exists(buildInfoFilePath))
+            throw new FileNotFoundException($"Could not find the {BuildInfoFileName} file of the Heroes of the Storm installation: {buildInfoFilePath}", buildInfoFilePath);
+
+        InstallationInfoFile installationInfoFile = new(buildInfoFilePath);
+
+        return new InstallationInfo(installationInfoFile.Values, config.Product).Values.GetValueOrDefault("Version");
+    }
+
+    // the version server's name for the version, which the storage renames to "Version"
+    private static string? GetOnlineVersionName(Dictionary<string, string>? versionValues) => versionValues?.GetValueOrDefault("VersionsName");
+
+    // the same version server that an online storage is opened from (see CreateClientCreateArgs)
+    private static RibbitHttpClient CreateRibbitClient(HttpClient httpClient) => new(ClientCreateArgs.US_RIBBIT, httpClient);
+
+    private static IEnumerable<string> EnumerateFiles(CASCFolder folder)
+    {
+        Stack<CASCFolder> folders = new();
+        folders.Push(folder);
+
+        while (folders.Count > 0)
+        {
+            CASCFolder currentFolder = folders.Pop();
+
+            foreach (CASCFile file in currentFolder.Files.Values)
+                yield return file.FullName;
+
+            foreach (CASCFolder subfolder in currentFolder.Folders.Values)
+                folders.Push(subfolder);
+        }
     }
 
     private static IDisposable? OpenLog(CASCStorageConfig config) => string.IsNullOrWhiteSpace(config.LogFilePath) ? null : Logger.RegisterFile(config.LogFilePath);
@@ -324,6 +428,18 @@ public sealed class CASCStorage : IDisposable
 
     // the paths in the storage only use '/'
     private static string NormalizePath(string path) => path.Contains('\\', StringComparison.Ordinal) ? path.Replace('\\', '/') : path;
+
+    // null or empty is the root
+    private bool TryGetFolder(string? directory, [NotNullWhen(true)] out CASCFolder? folder)
+    {
+        if (string.IsNullOrEmpty(directory))
+        {
+            folder = Root;
+            return true;
+        }
+
+        return Root.TryGetLastDirectory(directory, out folder);
+    }
 
     private async ValueTask PrefetchFileAsync((string Path, MNDXEntry Entry) file, CancellationToken cancellationToken)
     {

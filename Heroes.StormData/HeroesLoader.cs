@@ -4,7 +4,8 @@ namespace Heroes.StormData;
 
 /// <summary>
 /// Loads the Heroes of the Storm data (the <c>stormmods</c>, a <c>mapmod</c>, and gamestrings) from extracted files (<see cref="LoadWithFile"/>)
-/// or from CASC storage (<see cref="LoadWithCASC"/>), and gives access to the source's files.
+/// or from CASC storage (<see cref="LoadWithCASC"/>), and gives access to the source's files. Custom data can be loaded on top with
+/// <see cref="LoadCustomMod(ManualModLoader)"/>, including into a loader with no source (<see cref="LoadWithEmpty"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -77,6 +78,7 @@ public sealed class HeroesLoader
     /// <para>
     /// For a file source, this is the full path of the directory that was given, without a trailing directory separator.
     /// For a CASC source, this is the <c>mods</c> directory relative to the root of the CASC storage.
+    /// For a loader from <see cref="LoadWithEmpty"/>, this is the current directory when it was created.
     /// </para>
     /// </summary>
     public string RootDirectory { get; }
@@ -223,6 +225,48 @@ public sealed class HeroesLoader
     }
 
     /// <summary>
+    /// Gets the version of the Heroes of the Storm build that <paramref name="cascConfig"/> would open, without opening the storage,
+    /// so it is known before <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/> is called.
+    /// <para>
+    /// For a local storage, this is read from the installation's <c>.build.info</c> file. For an online storage, this is downloaded from Blizzard's version server (a few KB).
+    /// It is the same as the <see cref="CASCStorage.VersionName"/> of the storage, as long as the installation or the online build does not change in between.
+    /// </para>
+    /// </summary>
+    /// <param name="cascConfig">Where the storage would be opened from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
+    /// <param name="httpClient">An instance of <see cref="HttpClient"/>. It is only used for an online storage.</param>
+    /// <returns>The version, e.g. <c>2.57.1.98785</c>, or <see langword="null"/> if it is not listed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FileNotFoundException">For a local storage, the <c>.build.info</c> file was not found.</exception>
+    /// <exception cref="HttpRequestException">For an online storage, the version could not be downloaded.</exception>
+    public static string? GetCASCVersion(CASCStorageConfig cascConfig, HttpClient httpClient)
+    {
+        ArgumentNullException.ThrowIfNull(cascConfig);
+        ArgumentNullException.ThrowIfNull(httpClient);
+
+        return CASCStorage.GetVersionName(cascConfig, httpClient);
+    }
+
+    /// <summary>
+    /// Gets the version of the Heroes of the Storm build that <paramref name="cascConfig"/> would open, without opening the storage.
+    /// The same as <see cref="GetCASCVersion(CASCStorageConfig, HttpClient)"/>, but the download (for an online storage) is asynchronous.
+    /// </summary>
+    /// <param name="cascConfig">Where the storage would be opened from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
+    /// <param name="httpClient">An instance of <see cref="HttpClient"/>. It is only used for an online storage.</param>
+    /// <param name="cancellationToken">A token to cancel the download.</param>
+    /// <returns>The version, e.g. <c>2.57.1.98785</c>, or <see langword="null"/> if it is not listed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FileNotFoundException">For a local storage, the <c>.build.info</c> file was not found.</exception>
+    /// <exception cref="HttpRequestException">For an online storage, the version could not be downloaded.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public static Task<string?> GetCASCVersionAsync(CASCStorageConfig cascConfig, HttpClient httpClient, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cascConfig);
+        ArgumentNullException.ThrowIfNull(httpClient);
+
+        return CASCStorage.GetVersionNameAsync(cascConfig, httpClient, cancellationToken);
+    }
+
+    /// <summary>
     /// Gets the properties from the <c>hdp.info</c> file of a local <c>mods</c> directory.
     /// </summary>
     /// <param name="rootDirectory">The root directory path, usually the <c>mods</c> directory.</param>
@@ -314,6 +358,76 @@ public sealed class HeroesLoader
         CASCHeroesSource cascHeroesSource = new(SourceConstants.DefaultModsDirectory, new StormModFactory(), new CASCHeroesStorage(cascStorage));
 
         return Create(new HeroesLoader(cascHeroesSource, cascStorage), options);
+    }
+
+    /// <summary>
+    /// Gets an instance of the <see cref="HeroesLoader"/> class with no source: it has no <c>stormmods</c> and no maps,
+    /// so its data only comes from the custom mods loaded with <see cref="LoadCustomMod(ManualModLoader)"/>.
+    /// <para>
+    /// Its file methods (e.g. <see cref="GetFile(string, string?)"/>) read files on disk. A relative path is relative to the <see cref="RootDirectory"/>,
+    /// and is used as it is (unlike a file source, it is not made lowercase).
+    /// </para>
+    /// </summary>
+    /// <returns>A <see cref="HeroesLoader"/> instance, with the current directory as its <see cref="RootDirectory"/>.</returns>
+    /// <remarks>
+    /// <see cref="LoadStormMods"/> and <see cref="LoadGameStrings(StormLocale)"/> work as they do for the other sources, they just have no <c>stormmods</c> to load from,
+    /// so the gamestrings only come from the custom mods.
+    /// </remarks>
+    public static HeroesLoader LoadWithEmpty()
+    {
+        return new HeroesLoader(new EmptyHeroesSource(Directory.GetCurrentDirectory(), new StormModFactory()), modsInfoFile: null);
+    }
+
+    /// <summary>
+    /// Loads a custom mod into the <see cref="StormModType.Custom"/> layer, which overrides the base and map layers.
+    /// <para>
+    /// More than one can be loaded, a later one overrides an earlier one. They stay loaded when a <c>mapmod</c> or gamestrings are loaded, until <see cref="UnloadCustomMods"/> is called.
+    /// Loads the base <c>stormmods</c> if they are not already loaded.
+    /// If gamestrings are loaded, the mod's gamestrings of the same locale are added to them.
+    /// </para>
+    /// </summary>
+    /// <param name="manualModLoader">The custom mod. Its data is copied, so adding to it afterwards does not change the loaded mod.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="manualModLoader"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed.</exception>
+    /// <remarks>
+    /// If loading the mod throws, all the custom mods are unloaded (the custom layer can't remove only the data of one mod).
+    /// </remarks>
+    public void LoadCustomMod(ManualModLoader manualModLoader)
+    {
+        ArgumentNullException.ThrowIfNull(manualModLoader);
+
+        LoadStormMods();
+
+        ManualStormMod manualStormMod = new(_heroesSource, manualModLoader);
+
+        try
+        {
+            _heroesSource.LoadCustomMod(manualStormMod, GameStringsLocale);
+        }
+        catch
+        {
+            // the mod may be partially loaded into the custom layer, so remove what is there
+            _heroesSource.UnloadCustomMods();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Unloads all the custom mods, removing all of their data (the XML, file, style, <c>assets.txt</c>, gamestring, and map data).
+    /// <para>
+    /// The base and map data stays loaded, including any values the custom mods had overridden.
+    /// <see cref="GameStringsLocale"/> is not changed, and nothing is reloaded. A <c>mapmod</c> of a custom map stays loaded.
+    /// </para>
+    /// </summary>
+    /// <returns><see langword="true"/> if a custom mod was unloaded; otherwise <see langword="false"/>.</returns>
+    public bool UnloadCustomMods()
+    {
+        if (_heroesSource.StormCustomMods.Count == 0)
+            return false;
+
+        _heroesSource.UnloadCustomMods();
+
+        return true;
     }
 
     /// <summary>

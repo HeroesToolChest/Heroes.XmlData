@@ -28,6 +28,7 @@ public class StormModContainer
         _abilLinkCollector = _sourceContainer.LayeredDataStorage.GetAbilLinkCollector(StormModType);
 
         LoadedXmlFiles = _loadedXmlFilesList.AsReadOnly();
+        LoadedFontStylesFiles = _loadedFontStylesFilesList.AsReadOnly();
         LoadedAssetsTextFiles = _loadedAssetsTextFilesList.AsReadOnly();
         LoadedAssetFiles = _loadedAssetFilesList.AsReadOnly();
         LoadedStormLayoutFiles = _loadedStormLayoutFilesList.AsReadOnly();
@@ -44,6 +45,11 @@ public class StormModContainer
     /// Gets the XML files that were loaded, in the order they were loaded.
     /// </summary>
     public IReadOnlyList<StormFile> LoadedXmlFiles { get; }
+
+    /// <summary>
+    /// Gets the <c>.stormstyle</c> files (the <c>fontstyles.stormstyle</c> file) that were loaded.
+    /// </summary>
+    public IReadOnlyList<StormFile> LoadedFontStylesFiles { get; }
 
     /// <summary>
     /// Gets the <c>assets.txt</c> files that were loaded.

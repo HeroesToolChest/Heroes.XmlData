@@ -6,14 +6,32 @@ internal abstract class HeroesSourceBase : IHeroesSource
     private readonly List<IStormMod> _stormMapMods = [];
     private readonly List<IStormMod> _stormCustomMods = [];
 
+    // the maps of the custom stormmods, a later one replaces an earlier one with the same title
+    private readonly Dictionary<string, S2MAProperties> _customS2MAPropertiesByTitle = new(StringComparer.OrdinalIgnoreCase);
+
     private IDepotCache? _depotCache;
 
     public HeroesSourceBase(string modsDirectoryPath, IStormModFactory stormModFactory)
+        : this(modsDirectoryPath, stormModFactory, true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HeroesSourceBase"/> class.
+    /// </summary>
+    /// <param name="modsDirectoryPath">The full path to the <c>mods</c> directory.</param>
+    /// <param name="stormModFactory">The factory that creates the <c>stormmods</c>.</param>
+    /// <param name="hasBaseStormMods">
+    /// <see langword="true"/> to add the base <c>stormmods</c> (<c>core</c>, <c>heroes</c>, and <c>heroesdata</c>), which are loaded by <see cref="LoadStormMods"/>;
+    /// <see langword="false"/> for a source that has none.
+    /// </param>
+    protected HeroesSourceBase(string modsDirectoryPath, IStormModFactory stormModFactory, bool hasBaseStormMods)
     {
         ModsDirectoryPath = modsDirectoryPath;
         StormModFactory = stormModFactory;
 
-        AddStormMods();
+        if (hasBaseStormMods)
+            AddStormMods();
     }
 
     public string ModsDirectoryPath { get; }
@@ -23,6 +41,8 @@ internal abstract class HeroesSourceBase : IHeroesSource
     public IStormModFactory StormModFactory { get; }
 
     public IReadOnlyList<IStormMod> StormMapMods => _stormMapMods;
+
+    public IReadOnlyList<IStormMod> StormCustomMods => _stormCustomMods;
 
     public void LoadStormMods()
     {
@@ -93,17 +113,45 @@ internal abstract class HeroesSourceBase : IHeroesSource
         SourceContainer.ClearStormMapMods();
     }
 
+    public void LoadCustomMod(ManualStormMod manualStormMod, StormLocale? gameStringsLocale)
+    {
+        _stormCustomMods.Add(manualStormMod);
+        SourceContainer.AddModContainer(manualStormMod.ModContainer);
+
+        manualStormMod.LoadStormFiles();
+
+        if (gameStringsLocale is StormLocale locale)
+            manualStormMod.LoadStormGameStrings(locale);
+
+        foreach (S2MAProperties s2maProperties in manualStormMod.GetS2MAProperties())
+            _customS2MAPropertiesByTitle[s2maProperties.S2MVProperties!.HeaderTitle] = s2maProperties;
+    }
+
+    public void UnloadCustomMods()
+    {
+        _stormCustomMods.Clear();
+        _customS2MAPropertiesByTitle.Clear();
+        SourceContainer.ClearCustomMods();
+    }
+
     public IReadOnlyList<string> GetMapTitles()
     {
-        if (_depotCache is null)
-            return [];
+        IEnumerable<string> mapTitles = _customS2MAPropertiesByTitle.Keys;
+
+        if (_depotCache is not null)
+            mapTitles = mapTitles.Concat(_depotCache.Data.S2MAPropertiesByTitle.Keys);
 
         // a copy, so it does not change if the depot cache is loaded again. The dictionary's order depends on the order the files were found in.
-        return [.. _depotCache.Data.S2MAPropertiesByTitle.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+        // a custom map can have the same title as a depot cache map, the custom one is first, so its casing is kept
+        return [.. mapTitles.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     public bool TryGetS2MAProperties(string mapTitle, [NotNullWhen(true)] out S2MAProperties? s2maProperties)
     {
+        // the custom maps override the depot cache maps
+        if (_customS2MAPropertiesByTitle.TryGetValue(mapTitle, out s2maProperties))
+            return true;
+
         if (_depotCache is null)
         {
             s2maProperties = null;

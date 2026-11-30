@@ -445,6 +445,44 @@ public sealed class HeroesSourceBaseTests
         stream.Should().BeSameAs(file);
     }
 
+    [TestMethod]
+    public void TryGetS2MAProperties_CustomMapHasTheTitleOfADepotCacheMap_CustomMapIsFoundUntilUnloaded()
+    {
+        // arrange
+        AddVolskayaMap();
+        _heroesSource.LoadDepotCache();
+
+        StormMap stormMap = new()
+        {
+            Name = "VOLSKAYA FOUNDRY",
+            NameByLocale = new Dictionary<StormLocale, string>(),
+            MapId = string.Empty,
+            MapLink = string.Empty,
+            MapSize = (1, 1),
+            ReplayPreviewImagePath = string.Empty,
+            LoadingScreenImagePath = string.Empty,
+            LayoutFilePath = string.Empty,
+            LayoutLoadingScreenFrame = string.Empty,
+            S2MAFilePath = "custom.s2ma",
+            S2MVFilePath = "custom.s2mv",
+        };
+
+        _heroesSource.LoadCustomMod(new ManualStormMod(_heroesSource, new ManualModLoader("custom").AddStormMaps([stormMap])), null);
+
+        // act
+        bool result = _heroesSource.TryGetS2MAProperties(MapTitle, out S2MAProperties? s2maProperties);
+
+        // assert - the custom map is first, so its casing of the title is listed
+        result.Should().BeTrue();
+        s2maProperties!.DirectoryPath.Should().Be("custom.s2ma");
+        _heroesSource.GetMapTitles().Should().Equal("VOLSKAYA FOUNDRY");
+
+        _heroesSource.UnloadCustomMods();
+        _heroesSource.TryGetS2MAProperties(MapTitle, out s2maProperties).Should().BeTrue();
+        s2maProperties!.DirectoryPath.Should().Be(_mapRelativePath);
+        _heroesSource.GetMapTitles().Should().Equal(MapTitle);
+    }
+
     private void AddVolskayaMap()
     {
         _depotCacheData.S2MAPropertiesByTitle.Add(MapTitle, new S2MAProperties()

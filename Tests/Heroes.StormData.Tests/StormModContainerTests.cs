@@ -20,6 +20,7 @@ public sealed class StormModContainerTests
         // assert
         stormModContainer.StormModType.Should().Be(stormModType);
         stormModContainer.LoadedXmlFiles.Should().BeEmpty();
+        stormModContainer.LoadedFontStylesFiles.Should().BeEmpty();
         stormModContainer.LoadedAssetsTextFiles.Should().BeEmpty();
         stormModContainer.LoadedAssetFiles.Should().BeEmpty();
         stormModContainer.LoadedStormLayoutFiles.Should().BeEmpty();
@@ -34,6 +35,7 @@ public sealed class StormModContainerTests
 
         // assert
         stormModContainer.LoadedXmlFiles.Should().BeOfType<ReadOnlyCollection<StormFile>>();
+        stormModContainer.LoadedFontStylesFiles.Should().BeOfType<ReadOnlyCollection<StormFile>>();
         stormModContainer.LoadedAssetsTextFiles.Should().BeOfType<ReadOnlyCollection<StormFile>>();
         stormModContainer.LoadedAssetFiles.Should().BeOfType<ReadOnlyCollection<StormFile>>();
         stormModContainer.LoadedStormLayoutFiles.Should().BeOfType<ReadOnlyCollection<StormFile>>();
@@ -579,6 +581,66 @@ public sealed class StormModContainerTests
     }
 
     [TestMethod]
+    public void LoadFontStylesFile_HasConstantAndStyle_ListsFile()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+        StormFile stormFile = CreateStormFile("FontStyles.StormStyle");
+
+        using XmlReader xmlReader = XmlReader.Create(new StringReader(
+            """
+            <StyleFile>
+              <Constant name="ColorGray" val="a7a7a7" />
+              <Style name="ReticleEnemy" textcolor="#ColorGray" />
+            </StyleFile>
+            """));
+
+        // act
+        stormModContainer.LoadFontStylesFile(xmlReader, stormFile);
+
+        // assert
+        stormModContainer.LoadedFontStylesFiles.Should().Equal(stormFile);
+        stormModContainer.LoadedXmlFiles.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadFontStylesFile_NoConstantOrStyle_IsNotAddedButFileIsListed()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+        StormFile stormFile = CreateStormFile("FontStyles.StormStyle");
+
+        using XmlReader xmlReader = XmlReader.Create(new StringReader("""<StyleFile><Include path="UI/Other.StormStyle" /></StyleFile>"""));
+
+        // act
+        stormModContainer.LoadFontStylesFile(xmlReader, stormFile);
+
+        // assert
+        stormModContainer.LoadedFontStylesFiles.Should().Equal(stormFile);
+        GetDataStorage(StormModType.Base).StyleCache.StormXmlStyleConstantElementByName.Dictionary.Should().BeEmpty();
+        GetDataStorage(StormModType.Base).StyleCache.StormXmlStyleElementByName.Dictionary.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadFontStylesFile_MultipleFiles_ListsFilesInLoadOrder()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+        StormFile firstFile = CreateStormFile("FontStyles.StormStyle");
+        StormFile secondFile = CreateStormFile("Other.StormStyle");
+
+        using XmlReader xmlReader1 = XmlReader.Create(new StringReader("""<StyleFile><Style name="Title" template="Base" /></StyleFile>"""));
+        using XmlReader xmlReader2 = XmlReader.Create(new StringReader("""<StyleFile><Style name="Title" textcolor="ffffff" /></StyleFile>"""));
+
+        // act
+        stormModContainer.LoadFontStylesFile(xmlReader1, firstFile);
+        stormModContainer.LoadFontStylesFile(xmlReader2, secondFile);
+
+        // assert
+        stormModContainer.LoadedFontStylesFiles.Should().Equal(firstFile, secondFile);
+    }
+
+    [TestMethod]
     [DataRow(StormModType.Base)]
     [DataRow(StormModType.Map)]
     [DataRow(StormModType.Custom)]
@@ -699,10 +761,12 @@ public sealed class StormModContainerTests
         using MemoryStream gameStringStream = CreateStream("id1=value1");
         using MemoryStream assetsTextStream = CreateStream("asset1=value1");
         using XmlReader xmlReader = XmlReaderHelper.CreateXmlReader("""<const id="$Const1" value="1" />""");
+        using XmlReader styleXmlReader = XmlReader.Create(new StringReader("""<StyleFile><Constant name="ColorGray" val="a7a7a7" /></StyleFile>"""));
 
         stormModContainer.LoadGameStringFile(gameStringStream, CreateStormFile("GameStrings.txt"));
         stormModContainer.LoadAssetsTextFile(assetsTextStream, CreateStormFile("Assets.txt"));
         stormModContainer.LoadXmlFile(xmlReader, CreateStormFile("EffectData.xml"));
+        stormModContainer.LoadFontStylesFile(styleXmlReader, CreateStormFile("FontStyles.StormStyle"));
         stormModContainer.AddAssetFile("assets\\a.dds", CreateStormFile("a.dds"));
         stormModContainer.AddStormLayoutFile("ui\\a.stormlayout", CreateStormFile("a.stormlayout"));
 
@@ -713,6 +777,7 @@ public sealed class StormModContainerTests
         stormModContainer.LoadedGameStringFiles.Should().BeEmpty();
         stormModContainer.LoadedAssetsTextFiles.Should().ContainSingle();
         stormModContainer.LoadedXmlFiles.Should().ContainSingle();
+        stormModContainer.LoadedFontStylesFiles.Should().ContainSingle();
         stormModContainer.LoadedAssetFiles.Should().ContainSingle();
         stormModContainer.LoadedStormLayoutFiles.Should().ContainSingle();
 

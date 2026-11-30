@@ -96,6 +96,17 @@ internal class SourceContainer
         LayeredDataStorage.ClearDataStorage(StormModType.Map);
     }
 
+    /// <summary>
+    /// Removes the <see cref="StormModType.Custom"/> containers and all the data loaded into the custom <see cref="DataStorage"/>, including its gamestrings.
+    /// </summary>
+    public void ClearCustomMods()
+    {
+        StormModContainers.RemoveAll(x => x.StormModType == StormModType.Custom);
+        _loadedCustomMods = 0;
+
+        LayeredDataStorage.ClearDataStorage(StormModType.Custom);
+    }
+
     private void AddDefaults()
     {
         using XmlReader reader = XmlReader.Create(new StringReader(StormDefaultData.DefaultXml));

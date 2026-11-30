@@ -1,0 +1,430 @@
+using System.Xml.Linq;
+
+namespace Heroes.StormData.Tests;
+
+/// <summary>
+/// Tests <see cref="HeroesLoader.LoadWithEmpty"/>, <see cref="HeroesLoader.LoadCustomMod(ManualModLoader)"/>, and <see cref="HeroesLoader.UnloadCustomMods"/>,
+/// with the data loaded the same way as from files.
+/// </summary>
+[TestClass]
+public sealed class HeroesLoaderCustomModTests
+{
+    private const string ModName = "test";
+
+    private readonly HeroesLoader _heroesLoader = HeroesLoader.LoadWithEmpty();
+
+    [TestMethod]
+    public void LoadWithEmpty_NothingLoaded_IsEmptyWithCurrentDirectoryAsRoot()
+    {
+        // act
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithEmpty();
+
+        // assert
+        heroesLoader.RootDirectory.Should().Be(Directory.GetCurrentDirectory());
+        heroesLoader.HeroesVersion.Should().BeNull();
+        heroesLoader.ModsInfoFile.Should().BeNull();
+        heroesLoader.GetMapTitles().Should().BeEmpty();
+        heroesLoader.GetLoadedStormModContainers().Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadWithEmpty_LoadStormModsAndGameStrings_LoadsNothing()
+    {
+        // act
+        _heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        // assert
+        _heroesLoader.IsStormModsLoaded.Should().BeTrue();
+        _heroesLoader.GameStringsLocale.Should().Be(StormLocale.ENUS);
+        _heroesLoader.StormCatalog.GetGameStrings().Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_Elements_ElementsAreInTheCustomLayerWithTheirCatalog()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements([XElement.Parse("""<CUnit id="HeroAbathur"><LifeMax value="685" /></CUnit>""")])
+            .AddElements("""<CEffectDamage id="AbathurDamage"><Amount value="10" /></CEffectDamage>""");
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.GetElement("Unit", "HeroAbathur").Members.GetMember("LifeMax").Value.RawValue.Should().Be("685");
+        _heroesLoader.StormCatalog.GetElement("Effect", "AbathurDamage").Members.GetMember("Amount").Value.RawValue.Should().Be("10");
+        _heroesLoader.StormCatalog.GetElementIds("Unit", StormModType.Custom).Should().Equal("HeroAbathur");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_ConstBeforeElement_ConstIsResolvedInTheElement()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements(
+                """
+                <Catalog>
+                  <const id="$AbathurLife" value="685" />
+                  <CUnit id="HeroAbathur">
+                    <LifeMax value="$AbathurLife" />
+                  </CUnit>
+                </Catalog>
+                """);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.GetElement("Unit", "HeroAbathur").Members.GetMember("LifeMax").Value.RawValue.Should().Be("685");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_ElementWithLevelScalingArray_ScalingIsLoaded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements(
+                """
+                <CUnit id="HeroMuradin">
+                  <LifeMax value="2765" />
+                </CUnit>
+                <CHero id="Muradin">
+                  <LevelScalingArray Ability="MuradinStormBolt">
+                    <Modifications>
+                      <Catalog value="Unit" />
+                      <Entry value="HeroMuradin" />
+                      <Field value="LifeMax" />
+                      <Value value="0.040000" />
+                    </Modifications>
+                  </LevelScalingArray>
+                </CHero>
+                """);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.TryGetScaling("Unit", "HeroMuradin", "LifeMax", out StormNumber scaling).Should().BeTrue();
+        scaling.Value.Should().Be(0.04);
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_TwoMods_LaterModOverridesTheEarlierOne()
+    {
+        // arrange
+        ManualModLoader first = new ManualModLoader("first").AddElements("""<CUnit id="HeroAbathur"><LifeMax value="685" /><Speed value="4" /></CUnit>""");
+        ManualModLoader second = new ManualModLoader("second").AddElements("""<CUnit id="HeroAbathur"><LifeMax value="700" /></CUnit>""");
+
+        // act
+        _heroesLoader.LoadCustomMod(first);
+        _heroesLoader.LoadCustomMod(second);
+
+        // assert
+        StormXmlElement element = _heroesLoader.StormCatalog.GetElement("Unit", "HeroAbathur");
+        element.Members.GetMember("LifeMax").Value.RawValue.Should().Be("700");
+        element.Members.GetMember("Speed").Value.RawValue.Should().Be("4");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_Loaded_HasCustomContainerWithAFilePerAddCall()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements("""<CUnit id="A" />""")
+            .AddElements("""<CUnit id="B" />""")
+            .AddStormStyleElements("""<Constant name="ColorRed" val="ff0000" />""")
+            .AddAssetTexts(["UI/Image=assets\\textures\\image.dds"]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        StormModContainer stormModContainer = _heroesLoader.GetLoadedStormModContainers().Should().ContainSingle().Subject;
+        stormModContainer.StormModType.Should().Be(StormModType.Custom);
+        stormModContainer.LoadedXmlFiles.Select(x => x.RelativePath).Should().Equal(Path.Join("custom", ModName, "elements1.xml"), Path.Join("custom", ModName, "elements2.xml"));
+        stormModContainer.LoadedXmlFiles.Should().AllSatisfy(x => x.StormModName.Should().Be(ModName));
+        stormModContainer.LoadedFontStylesFiles.Should().ContainSingle();
+        stormModContainer.LoadedAssetsTextFiles.Should().ContainSingle();
+        stormModContainer.LoadedGameStringFiles.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_ElementsAddedAfterLoad_AreNotLoaded()
+    {
+        // arrange
+        XElement element = XElement.Parse("""<CUnit id="A"><LifeMax value="1" /></CUnit>""");
+        ManualModLoader manualModLoader = new ManualModLoader(ModName).AddElements([element]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+        manualModLoader.AddElements("""<CUnit id="B" />""");
+        element.Element("LifeMax")!.SetAttributeValue("value", "2");
+
+        // assert
+        _heroesLoader.StormCatalog.ElementExists("Unit", "B").Should().BeFalse();
+        _heroesLoader.StormCatalog.GetElement("Unit", "A").Members.GetMember("LifeMax").Value.RawValue.Should().Be("1");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_GameStringsLoadedAfter_GameStringsAreLoaded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur", "Empty"], StormLocale.ENUS)
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur (de)"], StormLocale.DEDE);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+        _heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        // assert
+        _heroesLoader.StormCatalog.GetGameString("Unit/Name/HeroAbathur").Should().Be("Abathur");
+        _heroesLoader.StormCatalog.GetGameString("Empty").Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_GameStringsLoadedBefore_ModGameStringsOfThatLocaleAreAdded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur"], StormLocale.ENUS);
+
+        _heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.GetGameString("Unit/Name/HeroAbathur").Should().Be("Abathur");
+        _heroesLoader.GetLoadedStormModContainers().Should().ContainSingle().Which.LoadedGameStringFiles.Should().ContainSingle()
+            .Which.RelativePath.Should().Be(Path.Join("custom", ModName, "enus.stormdata", "localizeddata", "gamestrings.txt"));
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_GameStringsReloadedWithAnotherLocale_HasTheGameStringsOfThatLocale()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur", "OnlyEnus=1"], StormLocale.ENUS)
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur (de)"], StormLocale.DEDE);
+
+        _heroesLoader.LoadCustomMod(manualModLoader);
+        _heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        // act
+        _heroesLoader.LoadGameStrings(StormLocale.DEDE);
+
+        // assert
+        _heroesLoader.StormCatalog.GetGameString("Unit/Name/HeroAbathur").Should().Be("Abathur (de)");
+        _heroesLoader.StormCatalog.GameStringExists("OnlyEnus").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_AssetTexts_AreLoaded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddAssetTexts(["UI/Image=Assets\\Textures\\image.dds", "UI/Image=Assets\\Textures\\other.dds"]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert - a later line replaces the earlier one, as in an assets.txt file
+        _heroesLoader.StormCatalog.GetAssetString("UI/Image").Should().Be("Assets\\Textures\\other.dds");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_StormStyleElements_AreLoaded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddStormStyleElements(
+            [
+                XElement.Parse("""<Constant name="ColorRed" val="ff0000" />"""),
+                XElement.Parse("""<Style name="RedText" textcolor="#ColorRed" />"""),
+            ]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.TryGetStyleConstantValue("ColorRed", out string? value).Should().BeTrue();
+        value.Should().Be("ff0000");
+        _heroesLoader.StormCatalog.StyleExists("RedText").Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_AssetFilePaths_AreFoundByTheirPathAndOpenedFromDisk()
+    {
+        // arrange
+        string directory = CreateTempDirectory();
+
+        try
+        {
+            string filePath = Path.Combine(directory, "image.dds");
+            File.WriteAllText(filePath, "dds");
+
+            string relativePath = Path.GetRelativePath(Directory.GetCurrentDirectory(), filePath);
+
+            ManualModLoader manualModLoader = new ManualModLoader(ModName)
+                .AddAssetFilePaths([relativePath, Path.Join("Assets", "Textures", "Missing.dds")]);
+
+            // act
+            _heroesLoader.LoadCustomMod(manualModLoader);
+
+            // assert
+            _heroesLoader.StormCatalog.AssetFileExists("assets/textures/missing.dds").Should().BeTrue();
+            _heroesLoader.StormCatalog.TryGetAssetFile(relativePath.ToUpperInvariant(), out StormFile? stormFile).Should().BeTrue();
+            stormFile!.RelativePath.Should().Be(relativePath);
+            stormFile.FullPath.Should().Be(filePath);
+
+            using StreamReader reader = new(_heroesLoader.GetFile(stormFile));
+            reader.ReadToEnd().Should().Be("dds");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_LayoutFilePaths_AreFoundByTheirPath()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddLayoutFilePaths(["TestLayoutFiles/AlteracValley_Loading.StormLayout"]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.StormLayoutFileExists("testlayoutfiles\\alteracvalley_loading.stormlayout").Should().BeTrue();
+        _heroesLoader.StormCatalog.GetStormLayoutFile("TestLayoutFiles/AlteracValley_Loading.StormLayout").FullPath
+            .Should().Be(Path.GetFullPath("TestLayoutFiles/AlteracValley_Loading.StormLayout"));
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_StormMaps_AreFoundByTheMapMethods()
+    {
+        // arrange
+        StormMap stormMap = CreateStormMap("Alterac Pass");
+
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddStormMaps([stormMap, CreateStormMap("Battlefield of Eternity"), CreateStormMap(" ")]);
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.GetMapTitles().Should().Equal("Alterac Pass", "Battlefield of Eternity");
+        _heroesLoader.StormMapExists("alterac pass").Should().BeTrue();
+        _heroesLoader.GetStormMap("Alterac Pass").Should().BeEquivalentTo(stormMap);
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_StormMapIsAnMpqFile_FileMethodsReadItRelativeToTheRootDirectory()
+    {
+        // arrange
+        string s2maFilePath = Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine("TestFiles", "DepotCache", "8d554.s2ma"));
+
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddStormMaps([CreateStormMap("Volskaya Foundry", s2maFilePath)]);
+
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // act
+        StormMap loadedStormMap = _heroesLoader.GetStormMap("Volskaya Foundry");
+
+        // assert
+        _heroesLoader.FileExists(loadedStormMap.S2MAFilePath).Should().BeTrue();
+        _heroesLoader.FileExists(loadedStormMap.S2MAFilePath, "documentinfo").Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void UnloadCustomMods_ModsLoaded_RemovesAllTheirData()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements("""<CUnit id="HeroAbathur" />""")
+            .AddGameStrings(["Unit/Name/HeroAbathur=Abathur"], StormLocale.ENUS)
+            .AddAssetTexts(["UI/Image=image.dds"])
+            .AddAssetFilePaths(["assets/image.dds"])
+            .AddStormMaps([CreateStormMap("Alterac Pass")]);
+
+        _heroesLoader.LoadGameStrings();
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // act
+        bool result = _heroesLoader.UnloadCustomMods();
+
+        // assert
+        result.Should().BeTrue();
+        _heroesLoader.StormCatalog.ElementExists("Unit", "HeroAbathur").Should().BeFalse();
+        _heroesLoader.StormCatalog.GameStringExists("Unit/Name/HeroAbathur").Should().BeFalse();
+        _heroesLoader.StormCatalog.AssetStringExists("UI/Image").Should().BeFalse();
+        _heroesLoader.StormCatalog.AssetFileExists("assets/image.dds").Should().BeFalse();
+        _heroesLoader.GetMapTitles().Should().BeEmpty();
+        _heroesLoader.GetLoadedStormModContainers().Should().BeEmpty();
+        _heroesLoader.GameStringsLocale.Should().Be(StormLocale.ENUS);
+    }
+
+    [TestMethod]
+    public void UnloadCustomMods_NoneLoaded_ReturnsFalse()
+    {
+        // act
+        bool result = _heroesLoader.UnloadCustomMods();
+
+        // assert
+        result.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void UnloadCustomMods_ThenLoadAgain_ModIsLoaded()
+    {
+        // arrange
+        ManualModLoader manualModLoader = new ManualModLoader(ModName).AddElements("""<CUnit id="HeroAbathur" />""");
+
+        _heroesLoader.LoadCustomMod(manualModLoader);
+        _heroesLoader.UnloadCustomMods();
+
+        // act
+        _heroesLoader.LoadCustomMod(manualModLoader);
+
+        // assert
+        _heroesLoader.StormCatalog.ElementExists("Unit", "HeroAbathur").Should().BeTrue();
+        _heroesLoader.GetLoadedStormModContainers().Should().ContainSingle();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_Null_ThrowsArgumentNullException()
+    {
+        // act
+        Action act = () => _heroesLoader.LoadCustomMod(null!);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    private static StormMap CreateStormMap(string name, string s2maFilePath = "maps/test.s2ma") => new()
+    {
+        Name = name,
+        NameByLocale = new Dictionary<StormLocale, string>() { [StormLocale.ENUS] = name },
+        MapId = $"{name}Id",
+        MapLink = $"{name}Link",
+        MapSize = (256, 216),
+        ReplayPreviewImagePath = "Assets/Textures/preview.dds",
+        LoadingScreenImagePath = "Assets/Textures/loading.dds",
+        LayoutFilePath = "TestLayoutFiles/Loading.StormLayout",
+        LayoutLoadingScreenFrame = "ScreenMapLoading",
+        S2MAFilePath = s2maFilePath,
+        S2MVFilePath = "maps/test.s2mv",
+    };
+
+    private static string CreateTempDirectory()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), nameof(HeroesLoaderCustomModTests), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        return directory;
+    }
+}
