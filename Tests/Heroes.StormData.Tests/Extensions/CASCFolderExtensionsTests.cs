@@ -17,7 +17,7 @@ public sealed class CASCFolderExtensionsTests
 
         // assert
         success.Should().BeTrue();
-        resultCASCFolder.Should().BeSameAs(cascFolder.GetFolder("folder1").GetFolder("folder2").GetFolder("folder3"));
+        resultCASCFolder.Should().BeSameAs(cascFolder.GetFolder("folder1")!.GetFolder("folder2")!.GetFolder("folder3")!);
     }
 
     [TestMethod]
@@ -63,7 +63,7 @@ public sealed class CASCFolderExtensionsTests
 
         // assert
         success.Should().BeTrue();
-        resultCASCFolder.Should().BeSameAs(cascFolder.GetFolder("folder1"));
+        resultCASCFolder.Should().BeSameAs(cascFolder.GetFolder("folder1")!);
     }
 
     [TestMethod]
@@ -179,17 +179,17 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.Files.Should().BeEmpty();
         cascFolder.Folders.Should().ContainSingle();
 
-        CASCFolder currentFolder1 = cascFolder.GetFolder("this");
+        CASCFolder currentFolder1 = cascFolder.GetFolder("this")!;
         currentFolder1.Files.Should().BeEmpty();
         currentFolder1.Folders.Should().ContainSingle();
         currentFolder1.Name.Should().Be("this");
 
-        CASCFolder currentFolder2 = currentFolder1.GetFolder("is");
+        CASCFolder currentFolder2 = currentFolder1.GetFolder("is")!;
         currentFolder2.Files.Should().BeEmpty();
         currentFolder2.Folders.Should().ContainSingle();
         currentFolder2.Name.Should().Be("is");
 
-        CASCFolder currentFolder3 = currentFolder2.GetFolder("path");
+        CASCFolder currentFolder3 = currentFolder2.GetFolder("path")!;
         currentFolder3.Files.Should().BeEmpty();
         currentFolder3.Folders.Should().BeEmpty();
         currentFolder3.Name.Should().Be("path");
@@ -202,7 +202,7 @@ public sealed class CASCFolderExtensionsTests
         CASCFolder cascFolder = new("name");
         cascFolder.AddDirectory(string.Join('/', "this", "is", "path"));
 
-        CASCFolder existingFolder = cascFolder.GetFolder("this").GetFolder("is").GetFolder("path");
+        CASCFolder existingFolder = cascFolder.GetFolder("this")!.GetFolder("is")!.GetFolder("path")!;
 
         // act
         cascFolder.AddDirectory(string.Join('/', "this", "is", "path2"));
@@ -211,23 +211,23 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.Files.Should().BeEmpty();
         cascFolder.Folders.Should().ContainSingle();
 
-        CASCFolder currentFolder1 = cascFolder.GetFolder("this");
+        CASCFolder currentFolder1 = cascFolder.GetFolder("this")!;
         currentFolder1.Files.Should().BeEmpty();
         currentFolder1.Folders.Should().ContainSingle();
         currentFolder1.Name.Should().Be("this");
 
-        CASCFolder currentFolder2 = currentFolder1.GetFolder("is");
+        CASCFolder currentFolder2 = currentFolder1.GetFolder("is")!;
         currentFolder2.Files.Should().BeEmpty();
         currentFolder2.Folders.Should().HaveCount(2);
         currentFolder2.Name.Should().Be("is");
 
-        CASCFolder currentFolder3a = currentFolder2.GetFolder("path");
+        CASCFolder currentFolder3a = currentFolder2.GetFolder("path")!;
         currentFolder3a.Should().BeSameAs(existingFolder);
         currentFolder3a.Files.Should().BeEmpty();
         currentFolder3a.Folders.Should().BeEmpty();
         currentFolder3a.Name.Should().Be("path");
 
-        CASCFolder currentFolder3b = currentFolder2.GetFolder("path2");
+        CASCFolder currentFolder3b = currentFolder2.GetFolder("path2")!;
         currentFolder3b.Files.Should().BeEmpty();
         currentFolder3b.Folders.Should().BeEmpty();
         currentFolder3b.Name.Should().Be("path2");
@@ -246,11 +246,11 @@ public sealed class CASCFolderExtensionsTests
         // assert
         cascFolder.Folders.Should().ContainSingle();
 
-        CASCFolder modsFolder = cascFolder.GetFolder("mods");
+        CASCFolder modsFolder = cascFolder.GetFolder("mods")!;
         modsFolder.Name.Should().Be("Mods");
         modsFolder.Folders.Should().ContainSingle();
 
-        CASCFolder coreFolder = modsFolder.GetFolder("core.stormmod");
+        CASCFolder coreFolder = modsFolder.GetFolder("core.stormmod")!;
         coreFolder.Name.Should().Be("Core.StormMod");
         coreFolder.Folders.Should().ContainSingle().Which.Key.Should().Be("base.stormdata");
     }
@@ -287,17 +287,17 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.Files.Should().BeEmpty();
         cascFolder.Folders.Should().ContainSingle();
 
-        CASCFolder currentFolder1 = cascFolder.GetFolder("this");
+        CASCFolder currentFolder1 = cascFolder.GetFolder("this")!;
         currentFolder1.Files.Should().BeEmpty();
         currentFolder1.Folders.Should().ContainSingle();
         currentFolder1.Name.Should().Be("this");
 
-        CASCFolder currentFolder2 = currentFolder1.GetFolder("is");
+        CASCFolder currentFolder2 = currentFolder1.GetFolder("is")!;
         currentFolder2.Files.Should().ContainSingle();
         currentFolder2.Folders.Should().BeEmpty();
         currentFolder2.Name.Should().Be("is");
 
-        CASCFile file = currentFolder2.GetFile("file.txt");
+        CASCFile file = currentFolder2.GetFile("file.txt")!;
         file.FullName.Should().Be(filePath);
     }
 
@@ -313,7 +313,7 @@ public sealed class CASCFolderExtensionsTests
         // assert
         cascFolder.Folders.Should().BeEmpty();
         cascFolder.Files.Should().ContainSingle().Which.Key.Should().Be("file.txt");
-        cascFolder.GetFile("file.txt").FullName.Should().Be("file.txt");
+        cascFolder.GetFile("file.txt")!.FullName.Should().Be("file.txt");
     }
 
     [TestMethod]
@@ -330,26 +330,26 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.Files.Should().BeEmpty();
         cascFolder.Folders.Should().ContainSingle();
 
-        CASCFolder currentFolder1 = cascFolder.GetFolder("this");
+        CASCFolder currentFolder1 = cascFolder.GetFolder("this")!;
         currentFolder1.Files.Should().BeEmpty();
         currentFolder1.Folders.Should().ContainSingle();
         currentFolder1.Name.Should().Be("this");
 
-        CASCFolder currentFolder2 = currentFolder1.GetFolder("is");
+        CASCFolder currentFolder2 = currentFolder1.GetFolder("is")!;
         currentFolder2.Files.Should().ContainSingle();
         currentFolder2.Folders.Should().ContainSingle();
         currentFolder2.Name.Should().Be("is");
 
-        CASCFile file = currentFolder2.GetFile("file.txt");
+        CASCFile file = currentFolder2.GetFile("file.txt")!;
         file.Name.Should().Be("file.txt");
         file.FullName.Should().Be(string.Join('/', "this", "is", "file.txt"));
 
-        CASCFolder currentFolder3 = currentFolder2.GetFolder("another");
+        CASCFolder currentFolder3 = currentFolder2.GetFolder("another")!;
         currentFolder3.Files.Should().ContainSingle();
         currentFolder3.Folders.Should().BeEmpty();
         currentFolder3.Name.Should().Be("another");
 
-        CASCFile file3 = currentFolder3.GetFile("file.txt");
+        CASCFile file3 = currentFolder3.GetFile("file.txt")!;
         file3.Name.Should().Be("file.txt");
         file3.FullName.Should().Be(string.Join('/', "this", "is", "another", "file.txt"));
     }
@@ -361,8 +361,8 @@ public sealed class CASCFolderExtensionsTests
         CASCFolder cascFolder = new("name");
 
         cascFolder.AddFile(string.Join('/', "this", "is", "file.txt"));
-        CASCFolder currentFolder2 = cascFolder.GetFolder("this").GetFolder("is");
-        CASCFile originalFile = currentFolder2.GetFile("file.txt");
+        CASCFolder currentFolder2 = cascFolder.GetFolder("this")!.GetFolder("is")!;
+        CASCFile originalFile = currentFolder2.GetFile("file.txt")!;
 
         // act
         cascFolder.AddFile(string.Join('/', "this", "is", "file.txt"));
@@ -372,7 +372,7 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.Folders.Should().ContainSingle();
         currentFolder2.Files.Should().ContainSingle();
 
-        CASCFile file = currentFolder2.GetFile("file.txt");
+        CASCFile file = currentFolder2.GetFile("file.txt")!;
         file.Should().NotBeSameAs(originalFile);
         file.Name.Should().Be("file.txt");
         file.FullName.Should().Be(string.Join('/', "this", "is", "file.txt"));
@@ -389,7 +389,7 @@ public sealed class CASCFolderExtensionsTests
         cascFolder.AddFile(string.Join('/', "this", "is", "name"));
 
         // assert
-        CASCFolder currentFolder2 = cascFolder.GetFolder("this").GetFolder("is");
+        CASCFolder currentFolder2 = cascFolder.GetFolder("this")!.GetFolder("is")!;
         currentFolder2.Folders.Should().ContainSingle().Which.Key.Should().Be("name");
         currentFolder2.Files.Should().ContainSingle().Which.Key.Should().Be("name");
     }
