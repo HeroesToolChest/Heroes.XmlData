@@ -118,9 +118,14 @@ public sealed class CASCStorageConfig
     /// <para>
     /// It is used for an online storage, and for a local storage with <see cref="DownloadMissingLocalFiles"/> set. It covers reading the body of a download;
     /// <see cref="HttpClient.Timeout"/> of the <see cref="HttpClient"/> passed to <see cref="HeroesLoader.OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>
-    /// only covers waiting for the response headers. With <see cref="HeroesLoader.OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>
-    /// a stalled download can be abandoned up to the <see cref="SocketsHttpHandler.ResponseDrainTimeout"/> of the <see cref="HttpClient"/>'s handler later
-    /// (2 seconds by default).
+    /// only covers waiting for the response headers.
+    /// </para>
+    /// <para>
+    /// A stalled synchronous download can be abandoned up to the <see cref="SocketsHttpHandler.ResponseDrainTimeout"/> of the <see cref="HttpClient"/>'s handler later
+    /// (2 seconds by default). The downloads are synchronous when the storage is opened with
+    /// <see cref="HeroesLoader.OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, and when a file that was not prefetched is read,
+    /// such as a gamestrings file or a map file, whichever method opened the storage. Opening the storage with
+    /// <see cref="HeroesLoader.OpenCASCStorageAsync(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?, CancellationToken)"/> and prefetching files are asynchronous.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive and is not <see cref="Timeout.InfiniteTimeSpan"/>, or it is more than <see cref="int.MaxValue"/> milliseconds.</exception>

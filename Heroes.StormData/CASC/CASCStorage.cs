@@ -19,6 +19,10 @@ namespace Heroes.StormData.CASC;
 /// Reading files only reads from the storage, so files can be read from more than one thread.
 /// For an online storage, each file is downloaded when it is read, unless it was prefetched or is in the <see cref="CASCStorageConfig.CacheDirectory"/>.
 /// </para>
+/// <para>
+/// The downloads use the <see cref="HttpClient"/> that the storage was opened with, so keep it until the storage is disposed. Once it is disposed,
+/// a file that has to be downloaded can no longer be read, and the error does not say why, because every server's download fails the same way.
+/// </para>
 /// </remarks>
 public sealed class CASCStorage : IDisposable
 {
@@ -41,9 +45,6 @@ public sealed class CASCStorage : IDisposable
     // the prefetched files that have not been read yet, and the ones whose download failed, by the same paths as _entriesByPath; a file is removed when it is read
     private readonly PrefetchedFiles _prefetchedFiles = new();
 
-    // the files of an online storage that are prefetched are downloaded this many at a time; read from the config when the storage is opened
-    private readonly int _prefetchParallelism;
-
     // held while _isDisposed is set, so the storage is only closed once
     private readonly Lock _disposeLock = new();
 
@@ -58,9 +59,7 @@ public sealed class CASCStorage : IDisposable
         _productHandler = clientHandler.ProductHandler as ProductHandler_MNDX ?? throw new HeroesStormDataException("The CASC storage has no Heroes of the Storm root file.");
 
         VersionName = clientHandler.InstallationInfo.Values.GetValueOrDefault("Version");
-        Product = GetBuildProduct(clientHandler) ?? clientHandler.ProductCode ?? config.Product;
-
-        _prefetchParallelism = config.EffectivePrefetchParallelism;
+        Product = GetBuildProduct(clientHandler) ?? config.Product;
 
         if (config.EnableParallelism)
         {
@@ -399,7 +398,8 @@ public sealed class CASCStorage : IDisposable
 
         ParallelOptions parallelOptions = new()
         {
-            MaxDegreeOfParallelism = _prefetchParallelism,
+            // the config is a read-only copy, so this is what the storage was opened with
+            MaxDegreeOfParallelism = Config.EffectivePrefetchParallelism,
             TaskScheduler = TaskScheduler.Default,
         };
 

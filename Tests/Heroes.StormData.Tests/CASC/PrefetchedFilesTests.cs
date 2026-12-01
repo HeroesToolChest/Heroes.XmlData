@@ -275,6 +275,59 @@ public sealed class PrefetchedFilesTests
         }
     }
 
+    [TestMethod]
+    public void TryTake_WhileDisposing_EveryStreamIsTakenOrDisposedNotBoth()
+    {
+        // runs the takes and the dispose at the same time many times; every stream must end up either taken (and left open for the reader),
+        // or disposed by Dispose, never both and never neither
+        for (int run = 0; run < 200; run++)
+        {
+            // arrange
+            PrefetchedFiles prefetchedFiles = new();
+            MemoryStream[] streams = [.. Enumerable.Range(0, 64).Select(_ => new MemoryStream())];
+
+            for (int i = 0; i < streams.Length; i++)
+                prefetchedFiles.TryAdd($"mods/file{i}.xml", streams[i]).Should().BeTrue();
+
+            Stream?[] taken = new Stream?[streams.Length];
+            using Barrier barrier = new(2);
+
+            // act
+            Task takes = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                for (int i = 0; i < streams.Length; i++)
+                {
+                    if (prefetchedFiles.TryTake($"mods/file{i}.xml", out Stream? stream))
+                        taken[i] = stream;
+                }
+            });
+
+            Task dispose = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                prefetchedFiles.Dispose();
+            });
+
+            Task.WaitAll(takes, dispose);
+
+            // assert
+            for (int i = 0; i < streams.Length; i++)
+            {
+                if (taken[i] is not null)
+                {
+                    taken[i].Should().BeSameAs(streams[i]);
+                    streams[i].CanRead.Should().BeTrue($"stream {i} was taken, so it is the reader's and Dispose must not dispose it (run {run})");
+                    streams[i].Dispose();
+                }
+                else
+                {
+                    streams[i].CanRead.Should().BeFalse($"stream {i} was not taken, so Dispose disposes it (run {run})");
+                }
+            }
+        }
+    }
+
     // an exception that was thrown, so it has a stack trace
     private static InvalidOperationException CreateThrownException(string message)
     {

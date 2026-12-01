@@ -174,6 +174,7 @@ public sealed class HeroesLoader
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
     /// <param name="httpClient">
     /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// The storage keeps using it to download the files that are read, so do not dispose of it until the storage is disposed.
     /// </param>
     /// <param name="progress">
     /// Where the progress of opening the storage is reported, one <see cref="ProgressStage"/> after another, or <see langword="null"/> to not report it.
@@ -203,6 +204,7 @@ public sealed class HeroesLoader
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
     /// <param name="httpClient">
     /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// The storage keeps using it to download the files that are read, so do not dispose of it until the storage is disposed.
     /// </param>
     /// <param name="progress">
     /// Where the progress of opening the storage is reported, one <see cref="ProgressStage"/> after another, or <see langword="null"/> to not report it.

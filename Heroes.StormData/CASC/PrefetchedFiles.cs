@@ -13,9 +13,8 @@ namespace Heroes.StormData.CASC;
 /// </remarks>
 internal sealed class PrefetchedFiles : IDisposable
 {
-    // by the storage's normalized paths, case-insensitive the same as its file lookup
-    private readonly ConcurrentDictionary<string, Stream> _streams = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, ExceptionDispatchInfo> _failures = new(StringComparer.OrdinalIgnoreCase);
+    // by the storage's normalized paths, case-insensitive the same as its file lookup; a path has one entry, its downloaded file or its download's error
+    private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     // held while a file is added and while _isDisposed is set, so a download that finishes while the store is disposed is either
     // added before Dispose releases the files, or not added at all
@@ -28,7 +27,7 @@ internal sealed class PrefetchedFiles : IDisposable
     /// </summary>
     /// <param name="path">The normalized path of the file.</param>
     /// <returns><see langword="true"/> if the file is kept; otherwise <see langword="false"/>.</returns>
-    public bool Contains(string path) => _streams.ContainsKey(path) || _failures.ContainsKey(path);
+    public bool Contains(string path) => _entries.ContainsKey(path);
 
     /// <summary>
     /// Keeps a downloaded file until it is taken or released.
@@ -42,7 +41,7 @@ internal sealed class PrefetchedFiles : IDisposable
     {
         lock (_lock)
         {
-            return !_isDisposed && !_failures.ContainsKey(path) && _streams.TryAdd(path, stream);
+            return !_isDisposed && _entries.TryAdd(path, Entry.ForStream(stream));
         }
     }
 
@@ -55,8 +54,8 @@ internal sealed class PrefetchedFiles : IDisposable
     {
         lock (_lock)
         {
-            if (!_isDisposed && !_streams.ContainsKey(path))
-                _failures.TryAdd(path, ExceptionDispatchInfo.Capture(exception));
+            if (!_isDisposed)
+                _entries.TryAdd(path, Entry.ForFailure(exception));
         }
     }
 
@@ -69,27 +68,34 @@ internal sealed class PrefetchedFiles : IDisposable
     /// <exception cref="Exception">The file's download failed: the error that the download threw is thrown, with its stack trace.</exception>
     public bool TryTake(string path, [NotNullWhen(true)] out Stream? stream)
     {
-        if (_streams.TryRemove(path, out stream))
-            return true;
+        stream = null;
 
-        if (_failures.TryRemove(path, out ExceptionDispatchInfo? failure))
-            failure.Throw();
+        if (!_entries.TryRemove(path, out Entry entry))
+            return false;
 
-        return false;
+        if (!entry.HasStream)
+            entry.Failure.Throw();
+
+        stream = entry.Stream;
+
+        return true;
     }
 
     /// <summary>
     /// Stops keeping files that were not taken: their contents are disposed and their errors forgotten, so they are downloaded again when they are read.
     /// </summary>
     /// <param name="paths">The normalized paths of the files.</param>
+    /// <remarks>
+    /// It does not take the lock that adding a file takes, so it must not be called while files are still being added for <paramref name="paths"/>,
+    /// or a file added after its path is released would be kept until the store is disposed. A prefetch scope is only created once all of its
+    /// downloads have finished (see <see cref="CASCStorage.Prefetch(IEnumerable{string})"/>), so its paths are no longer being added when it releases them.
+    /// </remarks>
     public void Release(IEnumerable<string> paths)
     {
         foreach (string path in paths)
         {
-            if (_streams.TryRemove(path, out Stream? stream))
-                stream.Dispose();
-
-            _failures.TryRemove(path, out _);
+            if (_entries.TryRemove(path, out Entry entry))
+                entry.Stream?.Dispose();
         }
     }
 
@@ -107,12 +113,32 @@ internal sealed class PrefetchedFiles : IDisposable
         }
 
         // nothing is added anymore, so these are all of them
-        foreach (string path in _streams.Keys)
+        foreach (string path in _entries.Keys)
         {
-            if (_streams.TryRemove(path, out Stream? stream))
-                stream.Dispose();
+            if (_entries.TryRemove(path, out Entry entry))
+                entry.Stream?.Dispose();
+        }
+    }
+
+    // a downloaded file, or the error of its failed download; it is only made by ForStream or ForFailure, so exactly one of them is set
+    private readonly struct Entry
+    {
+        private Entry(Stream? stream, ExceptionDispatchInfo? failure)
+        {
+            Stream = stream;
+            Failure = failure;
         }
 
-        _failures.Clear();
+        public Stream? Stream { get; }
+
+        public ExceptionDispatchInfo? Failure { get; }
+
+        [MemberNotNullWhen(true, nameof(Stream))]
+        [MemberNotNullWhen(false, nameof(Failure))]
+        public bool HasStream => Stream is not null;
+
+        public static Entry ForStream(Stream stream) => new(stream, null);
+
+        public static Entry ForFailure(Exception exception) => new(null, ExceptionDispatchInfo.Capture(exception));
     }
 }
