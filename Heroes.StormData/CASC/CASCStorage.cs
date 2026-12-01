@@ -26,6 +26,10 @@ public sealed class CASCStorage : IDisposable
     // the installation info file of a local installation, the same as TACTLib's ClientCreateArgs.InstallInfoFileName
     private const string BuildInfoFileName = ".build.info";
 
+    // the region of Blizzard's online servers, and its version server, which lists the region's builds and CDN servers; they are used together, so they must match
+    private const string OnlineRegion = "us";
+    private const string RibbitHost = ClientCreateArgs.US_RIBBIT;
+
     private readonly ClientHandler _clientHandler;
     private readonly ProductHandler_MNDX _productHandler;
 
@@ -214,7 +218,7 @@ public sealed class CASCStorage : IDisposable
         if (!config.IsOnline)
             return GetLocalVersionName(config);
 
-        return GetOnlineVersionName(CreateRibbitClient(httpClient).GetVersion(config.Product, config.Region));
+        return GetOnlineVersionName(CreateRibbitClient(httpClient).GetVersion(config.Product, OnlineRegion));
     }
 
     /// <summary>
@@ -229,7 +233,7 @@ public sealed class CASCStorage : IDisposable
         if (!config.IsOnline)
             return GetLocalVersionName(config);
 
-        return GetOnlineVersionName(await CreateRibbitClient(httpClient).GetVersionAsync(config.Product, config.Region, cancellationToken).ConfigureAwait(false));
+        return GetOnlineVersionName(await CreateRibbitClient(httpClient).GetVersionAsync(config.Product, OnlineRegion, cancellationToken).ConfigureAwait(false));
     }
 
     // by the normalized path (see NormalizePath), the same paths as the files of CreateFolderTree; the first of two paths that differ only by case is kept
@@ -408,8 +412,8 @@ public sealed class CASCStorage : IDisposable
     // the version server's name for the version, which the storage renames to "Version"
     private static string? GetOnlineVersionName(Dictionary<string, string>? versionValues) => versionValues?.GetValueOrDefault("VersionsName");
 
-    // the same version server that an online storage is opened from (see CreateClientCreateArgs)
-    private static RibbitHttpClient CreateRibbitClient(HttpClient httpClient) => new(ClientCreateArgs.US_RIBBIT, httpClient);
+    // the version server that GetVersionName asks and that an online storage is opened from (see CreateClientCreateArgs)
+    private static RibbitHttpClient CreateRibbitClient(HttpClient httpClient) => new(RibbitHost, httpClient);
 
     private static IEnumerable<string> EnumerateFiles(CASCFolder folder)
     {
@@ -458,7 +462,7 @@ public sealed class CASCStorage : IDisposable
         {
             createArgs.VersionSource = ClientCreateArgs.InstallMode.Remote;
             createArgs.UseContainer = false;
-            createArgs.OnlineRegion = config.Region;
+            createArgs.OnlineRegion = OnlineRegion;
             createArgs.MaxCDNIndexLoadingParallelism = config.EffectiveCDNIndexDownloadParallelism;
         }
         else
@@ -469,7 +473,7 @@ public sealed class CASCStorage : IDisposable
 
         if (createArgs.Online)
         {
-            createArgs.CustomNGDPClient = new RibbitHttpClient(ClientCreateArgs.US_RIBBIT, httpClient);
+            createArgs.CustomNGDPClient = CreateRibbitClient(httpClient);
 
             HttpCDNClient httpCDNClient = new(httpClient)
             {

@@ -42,14 +42,9 @@ public sealed class CASCStorageConfig
     public string Product { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the storage is opened from Blizzard's online servers.
+    /// Gets a value indicating whether the storage is opened from Blizzard's online servers. The servers of the US region are used.
     /// </summary>
     public bool IsOnline { get; }
-
-    /// <summary>
-    /// Gets the region of Blizzard's online servers. Only <c>us</c> is used.
-    /// </summary>
-    public string Region { get; } = "us";
 
     /// <summary>
     /// Gets a value indicating whether the settings can no longer be changed. The <see cref="CASCStorage.Config"/> of an opened storage is read-only:

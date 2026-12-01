@@ -327,7 +327,6 @@ public sealed class HeroesLoaderTests
         readOnlyConfig.HeroesDirectoryPath.Should().Be("heroes");
         readOnlyConfig.Product.Should().Be(HeroesLoader.ProductName);
         readOnlyConfig.IsOnline.Should().BeFalse();
-        readOnlyConfig.Region.Should().Be("us");
         readOnlyConfig.DownloadMissingLocalFiles.Should().BeTrue();
         readOnlyConfig.CacheDirectory.Should().Be("cache");
         readOnlyConfig.LogFilePath.Should().Be("log.txt");
