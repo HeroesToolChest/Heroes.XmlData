@@ -52,6 +52,7 @@ public sealed class CASCStorage : IDisposable
         _productHandler = clientHandler.ProductHandler as ProductHandler_MNDX ?? throw new HeroesStormDataException("The CASC storage has no Heroes of the Storm root file.");
 
         VersionName = clientHandler.InstallationInfo.Values.GetValueOrDefault("Version");
+        Product = GetBuildProduct(clientHandler) ?? clientHandler.ProductCode ?? config.Product;
 
         _prefetchParallelism = config.EffectivePrefetchParallelism;
 
@@ -81,9 +82,12 @@ public sealed class CASCStorage : IDisposable
     public CASCStorageConfig Config { get; }
 
     /// <summary>
-    /// Gets the product of the storage: <see cref="HeroesLoader.ProductName"/>, or <see cref="HeroesLoader.ProductPtrName"/> for the PTR.
+    /// Gets the product of the build in the storage: <see cref="HeroesLoader.ProductName"/>, or <see cref="HeroesLoader.ProductPtrName"/> for the PTR.
     /// </summary>
-    public string Product => _clientHandler.ProductCode ?? Config.Product;
+    /// <remarks>
+    /// It is read from the build, so for a local installation it tells whether the installation is the PTR, whatever <see cref="CASCStorageConfig.Product"/> is.
+    /// </remarks>
+    public string Product { get; }
 
     /// <summary>
     /// Gets the version of the Heroes of the Storm build in the storage, e.g. <c>2.57.1.98785</c>, or <see langword="null"/> if it is unknown.
@@ -310,6 +314,10 @@ public sealed class CASCStorage : IDisposable
 
         return new InstallationInfo(installationInfoFile.Values, config.Product).Values.GetValueOrDefault("Version");
     }
+
+    // the product the build was made for, from its build config (e.g. "herot" for a local PTR installation, whose .build.info has no product)
+    private static string? GetBuildProduct(ClientHandler clientHandler) =>
+        clientHandler.ConfigHandler.BuildConfig.Values.TryGetValue("build-uid", out List<string>? values) && values.Count > 0 && !string.IsNullOrWhiteSpace(values[0]) ? values[0] : null;
 
     // the version server's name for the version, which the storage renames to "Version"
     private static string? GetOnlineVersionName(Dictionary<string, string>? versionValues) => versionValues?.GetValueOrDefault("VersionsName");

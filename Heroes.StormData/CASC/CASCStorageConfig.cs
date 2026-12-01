@@ -33,8 +33,12 @@ public sealed class CASCStorageConfig
     public string? HeroesDirectoryPath { get; }
 
     /// <summary>
-    /// Gets the product: <see cref="HeroesLoader.ProductName"/>, or <see cref="HeroesLoader.ProductPtrName"/> for the PTR.
+    /// Gets the product to open: <see cref="HeroesLoader.ProductName"/>, or <see cref="HeroesLoader.ProductPtrName"/> for the PTR.
     /// </summary>
+    /// <remarks>
+    /// For an online storage, it picks the live or PTR build. For a local installation it is always <see cref="HeroesLoader.ProductName"/>,
+    /// and the installation's own build is opened, live or PTR; <see cref="CASCStorage.Product"/> tells which.
+    /// </remarks>
     public string Product { get; }
 
     /// <summary>

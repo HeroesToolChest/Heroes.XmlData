@@ -139,7 +139,10 @@ public sealed class HeroesLoader
     /// <summary>
     /// Gets a <see cref="CASCStorageConfig"/> to open the CASC storage of a local Heroes of the Storm installation.
     /// </summary>
-    /// <param name="pathToHeroesDirectory">The path to the Heroes of the Storm directory, which has the <c>.build.info</c> file.</param>
+    /// <param name="pathToHeroesDirectory">
+    /// The path to the Heroes of the Storm directory, which has the <c>.build.info</c> file. It can be the live or the PTR installation;
+    /// <see cref="CASCStorage.Product"/> of the opened storage tells which.
+    /// </param>
     /// <returns>A <see cref="CASCStorageConfig"/> instance, to pass to <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="pathToHeroesDirectory"/> is <see langword="null"/>, empty, or white space.</exception>
     /// <remarks>
