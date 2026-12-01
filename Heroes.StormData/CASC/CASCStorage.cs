@@ -45,6 +45,10 @@ public sealed class CASCStorage : IDisposable
     // the files of an online storage that are prefetched are downloaded this many at a time; read from the config when the storage is opened
     private readonly int _prefetchParallelism;
 
+    // held while a prefetched file is added and while _isDisposed is set, so a file downloaded while the storage is disposed is either
+    // added before Dispose releases the prefetched files, or not added at all
+    private readonly Lock _disposeLock = new();
+
     private volatile bool _isDisposed;
 
     private CASCStorage(CASCStorageConfig config, ClientHandler clientHandler, IDisposable? log)
@@ -114,12 +118,21 @@ public sealed class CASCStorage : IDisposable
 
     /// <summary>
     /// Closes the data files of a local storage, and the log file. Reading a file afterwards throws an <see cref="ObjectDisposedException"/>.
+    /// Calling it again does nothing.
     /// </summary>
     public void Dispose()
     {
-        _isDisposed = true;
+        lock (_disposeLock)
+        {
+            if (_isDisposed)
+                return;
+
+            _isDisposed = true;
+        }
+
         _clientHandler.Dispose();
 
+        // a prefetch still downloading no longer adds its files (see PrefetchFileAsync), so these are all of them
         foreach (string path in _prefetchedFiles.Keys)
         {
             if (_prefetchedFiles.TryRemove(path, out Stream? stream))
@@ -542,8 +555,15 @@ public sealed class CASCStorage : IDisposable
         if (stream is null)
             return;
 
-        if (_isDisposed || !_prefetchedFiles.TryAdd(file.Path, stream))
-            await stream.DisposeAsync().ConfigureAwait(false);
+        // checked and added together, so the file is not added after Dispose has released the prefetched files
+        lock (_disposeLock)
+        {
+            if (!_isDisposed && _prefetchedFiles.TryAdd(file.Path, stream))
+                return;
+        }
+
+        // the storage is disposed, or the file was already prefetched
+        await stream.DisposeAsync().ConfigureAwait(false);
     }
 
     private void ReleasePrefetchedFiles(List<string> paths)
