@@ -173,7 +173,8 @@ public sealed class HeroesLoader
     /// </summary>
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
     /// <param name="httpClient">
-    /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// The <see cref="HttpClient"/> to download files with. It is required for an online storage, and for a local storage with
+    /// <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set; otherwise it is not used, so it can be left out.
     /// The storage keeps using it to download the files that are read, so do not dispose of it until the storage is disposed.
     /// </param>
     /// <param name="progress">
@@ -184,15 +185,18 @@ public sealed class HeroesLoader
     /// The opened CASC storage, with its file names loaded. The caller owns it: a local storage keeps its data files open until it is disposed,
     /// so dispose of it when done with the <see cref="HeroesLoader"/> instances that use it.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="cascConfig"/> is <see langword="null"/>, or <paramref name="httpClient"/> is <see langword="null"/> and <paramref name="cascConfig"/> is for
+    /// an online storage or has <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// </exception>
     /// <remarks>
     /// An online storage downloads its indices, encoding table and root file when it is opened (about 150 MB), and each file when it is read,
     /// unless they are in the <see cref="CASCStorageConfig.CacheDirectory"/>.
     /// </remarks>
-    public static CASCStorage OpenCASCStorage(CASCStorageConfig cascConfig, HttpClient httpClient, IProgress<ProgressInfo>? progress = null)
+    public static CASCStorage OpenCASCStorage(CASCStorageConfig cascConfig, HttpClient? httpClient = null, IProgress<ProgressInfo>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(cascConfig);
-        ArgumentNullException.ThrowIfNull(httpClient);
+        ThrowIfDownloadsFilesWithoutHttpClient(cascConfig, httpClient);
 
         return CASCStorage.Open(cascConfig, httpClient, progress);
     }
@@ -203,7 +207,8 @@ public sealed class HeroesLoader
     /// </summary>
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
     /// <param name="httpClient">
-    /// An instance of <see cref="HttpClient"/>. It is used for an online storage, and for a local storage with <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// The <see cref="HttpClient"/> to download files with. It is required for an online storage, and for a local storage with
+    /// <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set; otherwise it is not used, so it can be left out.
     /// The storage keeps using it to download the files that are read, so do not dispose of it until the storage is disposed.
     /// </param>
     /// <param name="progress">
@@ -215,16 +220,21 @@ public sealed class HeroesLoader
     /// The opened CASC storage, with its file names loaded. The caller owns it: a local storage keeps its data files open until it is disposed,
     /// so dispose of it when done with the <see cref="HeroesLoader"/> instances that use it.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="cascConfig"/> is <see langword="null"/>, or <paramref name="httpClient"/> is <see langword="null"/> and <paramref name="cascConfig"/> is for
+    /// an online storage or has <see cref="CASCStorageConfig.DownloadMissingLocalFiles"/> set.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <remarks>
     /// Only opening the storage is asynchronous; the files read afterwards (by the load methods) are read synchronously.
     /// For an online storage, the load methods download each <c>stormmod</c>'s files, and the depot cache, several at a time before reading them.
     /// </remarks>
-    public static Task<CASCStorage> OpenCASCStorageAsync(CASCStorageConfig cascConfig, HttpClient httpClient, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)
+    public static Task<CASCStorage> OpenCASCStorageAsync(CASCStorageConfig cascConfig, HttpClient? httpClient = null, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cascConfig);
-        ArgumentNullException.ThrowIfNull(httpClient);
+
+        // checked here, so it is thrown when the method is called instead of from the returned task
+        ThrowIfDownloadsFilesWithoutHttpClient(cascConfig, httpClient);
 
         return CASCStorage.OpenAsync(cascConfig, httpClient, progress, cancellationToken);
     }
@@ -238,15 +248,20 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="cascConfig">Where the storage would be opened from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
-    /// <param name="httpClient">An instance of <see cref="HttpClient"/>. It is only used for an online storage.</param>
+    /// <param name="httpClient">
+    /// The <see cref="HttpClient"/> to download the version with. It is required for an online storage, and not used for a local storage,
+    /// so it can be left out for one.
+    /// </param>
     /// <returns>The version, e.g. <c>2.57.1.98785</c>, or <see langword="null"/> if it is not listed.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="cascConfig"/> is <see langword="null"/>, or <paramref name="cascConfig"/> is for an online storage and <paramref name="httpClient"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="FileNotFoundException">For a local storage, the <c>.build.info</c> file was not found.</exception>
     /// <exception cref="HttpRequestException">For an online storage, the version could not be downloaded.</exception>
-    public static string? GetCASCVersion(CASCStorageConfig cascConfig, HttpClient httpClient)
+    public static string? GetCASCVersion(CASCStorageConfig cascConfig, HttpClient? httpClient = null)
     {
         ArgumentNullException.ThrowIfNull(cascConfig);
-        ArgumentNullException.ThrowIfNull(httpClient);
+        ThrowIfOnlineWithoutHttpClient(cascConfig, httpClient);
 
         return CASCStorage.GetVersionName(cascConfig, httpClient);
     }
@@ -256,17 +271,24 @@ public sealed class HeroesLoader
     /// The same as <see cref="GetCASCVersion(CASCStorageConfig, HttpClient)"/>, but the download (for an online storage) is asynchronous.
     /// </summary>
     /// <param name="cascConfig">Where the storage would be opened from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
-    /// <param name="httpClient">An instance of <see cref="HttpClient"/>. It is only used for an online storage.</param>
+    /// <param name="httpClient">
+    /// The <see cref="HttpClient"/> to download the version with. It is required for an online storage, and not used for a local storage,
+    /// so it can be left out for one.
+    /// </param>
     /// <param name="cancellationToken">A token to cancel the download.</param>
     /// <returns>The version, e.g. <c>2.57.1.98785</c>, or <see langword="null"/> if it is not listed.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="cascConfig"/> or <paramref name="httpClient"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="cascConfig"/> is <see langword="null"/>, or <paramref name="cascConfig"/> is for an online storage and <paramref name="httpClient"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="FileNotFoundException">For a local storage, the <c>.build.info</c> file was not found.</exception>
     /// <exception cref="HttpRequestException">For an online storage, the version could not be downloaded.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public static Task<string?> GetCASCVersionAsync(CASCStorageConfig cascConfig, HttpClient httpClient, CancellationToken cancellationToken = default)
+    public static Task<string?> GetCASCVersionAsync(CASCStorageConfig cascConfig, HttpClient? httpClient = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cascConfig);
-        ArgumentNullException.ThrowIfNull(httpClient);
+
+        // checked here, so it is thrown when the method is called instead of from the returned task
+        ThrowIfOnlineWithoutHttpClient(cascConfig, httpClient);
 
         return CASCStorage.GetVersionNameAsync(cascConfig, httpClient, cancellationToken);
     }
@@ -932,6 +954,24 @@ public sealed class HeroesLoader
 
         if (options.MapTitle is not null && string.IsNullOrWhiteSpace(options.MapTitle))
             throw new ArgumentException($"{nameof(HeroesLoaderOptions.MapTitle)} is empty or white space. Use null to keep the current map.", nameof(options));
+    }
+
+    // a local storage's version is read from its .build.info file, so only an online storage needs the HttpClient
+    private static void ThrowIfOnlineWithoutHttpClient(CASCStorageConfig cascConfig, HttpClient? httpClient)
+    {
+        if (cascConfig.IsOnline && httpClient is null)
+            throw new ArgumentNullException(nameof(httpClient), $"An {nameof(HttpClient)} is required to get the version of an online storage.");
+    }
+
+    // a local storage only downloads files when DownloadMissingLocalFiles is set, so otherwise it does not need the HttpClient
+    private static void ThrowIfDownloadsFilesWithoutHttpClient(CASCStorageConfig cascConfig, HttpClient? httpClient)
+    {
+        if (cascConfig.DownloadsFiles && httpClient is null)
+        {
+            throw new ArgumentNullException(
+                nameof(httpClient),
+                $"An {nameof(HttpClient)} is required to open an online storage, or a local storage with {nameof(CASCStorageConfig.DownloadMissingLocalFiles)} set.");
+        }
     }
 
     private bool TryLoadMapModCore(string mapTitle, out bool mapChanged)

@@ -128,16 +128,86 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
-    public void OpenCASCStorage_HttpClientIsNull_ThrowsArgumentNullException()
+    public void OpenCASCStorage_OnlineConfigWithoutHttpClient_ThrowsArgumentNullException()
     {
         // arrange
-        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
 
         // act
-        Action act = () => HeroesLoader.OpenCASCStorage(cascConfig, null!);
+        Action act = () => HeroesLoader.OpenCASCStorage(cascConfig);
 
         // assert
         act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    public void OpenCASCStorage_LocalConfigWithDownloadMissingLocalFilesWithoutHttpClient_ThrowsArgumentNullException()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+        cascConfig.DownloadMissingLocalFiles = true;
+
+        // act
+        Action act = () => HeroesLoader.OpenCASCStorage(cascConfig);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    public void OpenCASCStorage_LocalConfigWithoutHttpClient_OpensWithoutIt()
+    {
+        // arrange
+        // a directory that does not exist, so the open gets past the arguments and fails on the directory instead
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig(Path.Combine(Path.GetTempPath(), nameof(HeroesLoaderTests), Guid.NewGuid().ToString("N")));
+
+        // act
+        Action act = () => HeroesLoader.OpenCASCStorage(cascConfig);
+
+        // assert
+        act.Should().Throw<FileNotFoundException>();
+    }
+
+    [TestMethod]
+    public void OpenCASCStorageAsync_OnlineConfigWithoutHttpClient_ThrowsArgumentNullExceptionWhenCalled()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        // not awaited: the exception is thrown by the call itself, not by the returned task
+        Action act = () => _ = HeroesLoader.OpenCASCStorageAsync(cascConfig);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    public async Task OpenCASCStorageAsync_LocalConfigWithoutHttpClient_OpensWithoutIt()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig(Path.Combine(Path.GetTempPath(), nameof(HeroesLoaderTests), Guid.NewGuid().ToString("N")));
+
+        // act
+        Func<Task> act = () => HeroesLoader.OpenCASCStorageAsync(cascConfig);
+
+        // assert
+        await act.Should().ThrowAsync<FileNotFoundException>();
+    }
+
+    [TestMethod]
+    public void DownloadsFiles_Configs_OnlyOnlineOrDownloadMissingLocalFiles()
+    {
+        // arrange
+        CASCStorageConfig local = HeroesLoader.GetCASCConfig("heroes");
+        CASCStorageConfig localDownloading = HeroesLoader.GetCASCConfig("heroes");
+        localDownloading.DownloadMissingLocalFiles = true;
+        CASCStorageConfig online = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act, assert
+        local.DownloadsFiles.Should().BeFalse();
+        localDownloading.DownloadsFiles.Should().BeTrue();
+        online.DownloadsFiles.Should().BeTrue();
     }
 
     [TestMethod]
@@ -178,6 +248,113 @@ public sealed class HeroesLoaderTests
         cascConfig.HeroesDirectoryPath.Should().BeNull();
         cascConfig.Product.Should().Be(product);
         cascConfig.IsOnline.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void GetCASCVersion_LocalConfigWithoutHttpClient_ReturnsVersionFromBuildInfo()
+    {
+        // arrange
+        string heroesDirectory = CreateHeroesDirectoryWithBuildInfo("2.57.1.98785");
+
+        try
+        {
+            // act
+            string? version = HeroesLoader.GetCASCVersion(HeroesLoader.GetCASCConfig(heroesDirectory));
+
+            // assert
+            version.Should().Be("2.57.1.98785");
+        }
+        finally
+        {
+            Directory.Delete(heroesDirectory, true);
+        }
+    }
+
+    [TestMethod]
+    public async Task GetCASCVersionAsync_LocalConfigWithoutHttpClient_ReturnsVersionFromBuildInfo()
+    {
+        // arrange
+        string heroesDirectory = CreateHeroesDirectoryWithBuildInfo("2.57.1.98674");
+
+        try
+        {
+            // act
+            string? version = await HeroesLoader.GetCASCVersionAsync(HeroesLoader.GetCASCConfig(heroesDirectory));
+
+            // assert
+            version.Should().Be("2.57.1.98674");
+        }
+        finally
+        {
+            Directory.Delete(heroesDirectory, true);
+        }
+    }
+
+    [TestMethod]
+    public void GetCASCVersion_LocalConfigWithoutBuildInfo_ThrowsFileNotFoundException()
+    {
+        // arrange
+        string heroesDirectory = CreateTempDirectory();
+
+        try
+        {
+            // act
+            Action act = () => HeroesLoader.GetCASCVersion(HeroesLoader.GetCASCConfig(heroesDirectory));
+
+            // assert
+            act.Should().Throw<FileNotFoundException>();
+        }
+        finally
+        {
+            Directory.Delete(heroesDirectory, true);
+        }
+    }
+
+    [TestMethod]
+    public void GetCASCVersion_OnlineConfigWithoutHttpClient_ThrowsArgumentNullException()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => HeroesLoader.GetCASCVersion(cascConfig);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    public void GetCASCVersionAsync_OnlineConfigWithoutHttpClient_ThrowsArgumentNullExceptionWhenCalled()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        // not awaited: the exception is thrown by the call itself, not by the returned task
+        Action act = () => _ = HeroesLoader.GetCASCVersionAsync(cascConfig);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("httpClient");
+    }
+
+    [TestMethod]
+    public void GetCASCVersion_NullConfig_ThrowsArgumentNullException()
+    {
+        // act
+        Action act = () => HeroesLoader.GetCASCVersion(null!);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("cascConfig");
+    }
+
+    [TestMethod]
+    public void GetCASCVersionAsync_NullConfig_ThrowsArgumentNullExceptionWhenCalled()
+    {
+        // act
+        Action act = () => _ = HeroesLoader.GetCASCVersionAsync(null!);
+
+        // assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("cascConfig");
     }
 
     [TestMethod]
@@ -2017,6 +2194,18 @@ public sealed class HeroesLoaderTests
     // a real directory, because LoadWithFile checks the real file system
     private static string CreateTempDirectory() =>
         Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), nameof(HeroesLoaderTests), Guid.NewGuid().ToString("N"))).FullName;
+
+    // a Heroes of the Storm directory with only a .build.info file, the same shape as an installation's: one active row and an empty product
+    private static string CreateHeroesDirectoryWithBuildInfo(string version)
+    {
+        string heroesDirectory = CreateTempDirectory();
+
+        File.WriteAllText(
+            Path.Combine(heroesDirectory, ".build.info"),
+            $"Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\r\nus|1|4e1fa2fae363e4c561fa8b038970389b|{version}|\r\n");
+
+        return heroesDirectory;
+    }
 
     private static StormFile CreateMpqStormFile() => new()
     {

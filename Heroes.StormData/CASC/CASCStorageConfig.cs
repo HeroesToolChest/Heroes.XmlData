@@ -209,6 +209,12 @@ public sealed class CASCStorageConfig
     } = DefaultPrefetchParallelism;
 
     /// <summary>
+    /// Gets a value indicating whether the storage downloads files from Blizzard's online servers, and so needs an <see cref="HttpClient"/>:
+    /// an online storage, or a local storage with <see cref="DownloadMissingLocalFiles"/> set.
+    /// </summary>
+    internal bool DownloadsFiles => IsOnline || DownloadMissingLocalFiles;
+
+    /// <summary>
     /// Gets the number of CDN indices that are downloaded at a time, from <see cref="EnableParallelism"/> and <see cref="CDNIndexDownloadParallelism"/>.
     /// </summary>
     internal int EffectiveCDNIndexDownloadParallelism => EnableParallelism ? CDNIndexDownloadParallelism : 1;

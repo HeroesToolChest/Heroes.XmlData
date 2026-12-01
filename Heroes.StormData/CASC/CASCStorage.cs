@@ -170,7 +170,7 @@ public sealed class CASCStorage : IDisposable
         return EnumerateFiles(folder);
     }
 
-    internal static CASCStorage Open(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress)
+    internal static CASCStorage Open(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress)
     {
         // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
         config = config.AsReadOnly();
@@ -192,7 +192,7 @@ public sealed class CASCStorage : IDisposable
         return CreateOrDispose(config, clientHandler, log);
     }
 
-    internal static async Task<CASCStorage> OpenAsync(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
+    internal static async Task<CASCStorage> OpenAsync(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
     {
         // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
         config = config.AsReadOnly();
@@ -217,12 +217,14 @@ public sealed class CASCStorage : IDisposable
     /// Gets the version of the build that a storage would be opened with, without opening it. See <see cref="HeroesLoader.GetCASCVersion(CASCStorageConfig, HttpClient)"/>.
     /// </summary>
     /// <param name="config">Where the storage would be opened from.</param>
-    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with, for an online storage.</param>
+    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with. It is required for an online storage, and not used for a local one.</param>
     /// <returns>The version, or <see langword="null"/> if it is not listed.</returns>
-    internal static string? GetVersionName(CASCStorageConfig config, HttpClient httpClient)
+    internal static string? GetVersionName(CASCStorageConfig config, HttpClient? httpClient)
     {
         if (!config.IsOnline)
             return GetLocalVersionName(config);
+
+        ArgumentNullException.ThrowIfNull(httpClient);
 
         return GetOnlineVersionName(CreateRibbitClient(httpClient).GetVersion(config.Product, OnlineRegion));
     }
@@ -231,13 +233,15 @@ public sealed class CASCStorage : IDisposable
     /// Gets the version of the build that a storage would be opened with, without opening it. See <see cref="HeroesLoader.GetCASCVersionAsync(CASCStorageConfig, HttpClient, CancellationToken)"/>.
     /// </summary>
     /// <param name="config">Where the storage would be opened from.</param>
-    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with, for an online storage.</param>
+    /// <param name="httpClient">The <see cref="HttpClient"/> to download the version with. It is required for an online storage, and not used for a local one.</param>
     /// <param name="cancellationToken">A token to cancel the download.</param>
     /// <returns>The version, or <see langword="null"/> if it is not listed.</returns>
-    internal static async Task<string?> GetVersionNameAsync(CASCStorageConfig config, HttpClient httpClient, CancellationToken cancellationToken)
+    internal static async Task<string?> GetVersionNameAsync(CASCStorageConfig config, HttpClient? httpClient, CancellationToken cancellationToken)
     {
         if (!config.IsOnline)
             return GetLocalVersionName(config);
+
+        ArgumentNullException.ThrowIfNull(httpClient);
 
         return GetOnlineVersionName(await CreateRibbitClient(httpClient).GetVersionAsync(config.Product, OnlineRegion, cancellationToken).ConfigureAwait(false));
     }
@@ -465,7 +469,8 @@ public sealed class CASCStorage : IDisposable
         }
     }
 
-    private static ClientCreateArgs CreateClientCreateArgs(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress)
+    // httpClient is only used, and required, when the storage downloads files (see CASCStorageConfig.DownloadsFiles)
+    private static ClientCreateArgs CreateClientCreateArgs(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress)
     {
         ClientCreateArgs createArgs = new()
         {
@@ -489,6 +494,9 @@ public sealed class CASCStorage : IDisposable
 
         if (createArgs.Online)
         {
+            // checked against the read-only copy too, in case the caller's config was changed after HeroesLoader checked it
+            ArgumentNullException.ThrowIfNull(httpClient);
+
             createArgs.CustomNGDPClient = CreateRibbitClient(httpClient);
 
             HttpCDNClient httpCDNClient = new(httpClient)
