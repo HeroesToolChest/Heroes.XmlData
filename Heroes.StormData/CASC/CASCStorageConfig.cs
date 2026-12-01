@@ -11,11 +11,6 @@ namespace Heroes.StormData.CASC;
 public sealed class CASCStorageConfig
 {
     /// <summary>
-    /// The default <see cref="LogFilePath"/>.
-    /// </summary>
-    public const string DefaultLogFilePath = "tactlib.log";
-
-    /// <summary>
     /// The default <see cref="CDNIndexDownloadParallelism"/>.
     /// </summary>
     public const int DefaultCDNIndexDownloadParallelism = 8;
@@ -72,13 +67,14 @@ public sealed class CASCStorageConfig
 
     /// <summary>
     /// Gets or sets the path of the file that TACTLib's log is written to while the storage is open, or <see langword="null"/> to not write a log.
-    /// The default is <c>tactlib.log</c>, in the current directory.
+    /// The default is <see langword="null"/>.
     /// <para>
     /// The file is created, or overwritten if it exists, when the storage is opened, and closed when the storage is disposed.
-    /// TACTLib's log is shared by everything in the process, so while two storages are open, each log file also gets the other's messages.
+    /// Opening the storage fails if the file cannot be created. TACTLib's log is shared by everything in the process, so while two storages are open,
+    /// each log file also gets the other's messages; give each storage its own file, because two storages writing to the same file overwrite each other's lines.
     /// </para>
     /// </summary>
-    public string? LogFilePath { get; set; } = DefaultLogFilePath;
+    public string? LogFilePath { get; set; }
 
     /// <summary>
     /// Gets or sets how long a download from Blizzard's online servers can go without receiving any data before it is abandoned and the next server is tried.
