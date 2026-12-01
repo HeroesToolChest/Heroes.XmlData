@@ -232,6 +232,82 @@ public sealed class CASCStorage : IDisposable
         return GetOnlineVersionName(await CreateRibbitClient(httpClient).GetVersionAsync(config.Product, config.Region, cancellationToken).ConfigureAwait(false));
     }
 
+    // by the normalized path (see NormalizePath), the same paths as the files of CreateFolderTree; the first of two paths that differ only by case is kept
+    internal static Dictionary<string, MNDXEntry> CreateEntriesByPath(List<MNDXEntry> entries)
+    {
+        Dictionary<string, MNDXEntry> entriesByPath = new(entries.Count, StringComparer.OrdinalIgnoreCase);
+
+        foreach (MNDXEntry entry in entries)
+        {
+            string path = NormalizePath(entry.Path);
+
+            if (path.Length > 0)
+                entriesByPath.TryAdd(path, entry);
+        }
+
+        return entriesByPath;
+    }
+
+    // the files are listed by their normalized paths (see NormalizePath), so each file's FullName is a path of CreateEntriesByPath; the first of two paths that differ only by case is kept
+    internal static CASCFolder CreateFolderTree(List<MNDXEntry> entries)
+    {
+        CASCFolder root = new("root");
+
+        // the root file lists the files of a folder one after another, so most entries are in the folder of the entry before them,
+        // which is then used without looking up each of its folders again from the root
+        string previousPath = string.Empty;
+        int previousDirectoryLength = -1;
+        CASCFolder previousFolder = root;
+
+        foreach (MNDXEntry entry in entries)
+        {
+            string path = NormalizePath(entry.Path);
+
+            if (path.Length == 0)
+                continue;
+
+            // a normalized path only has '/' between non-empty names
+            int directoryLength = path.AsSpan().LastIndexOf('/');
+
+            CASCFolder folder;
+            ReadOnlySpan<char> fileName;
+
+            // compared case-insensitively, the same as the folder names, so the folder found would be the same one
+            if (directoryLength >= 0 && directoryLength == previousDirectoryLength &&
+                path.AsSpan(0, directoryLength).Equals(previousPath.AsSpan(0, directoryLength), StringComparison.OrdinalIgnoreCase))
+            {
+                folder = previousFolder;
+                fileName = path.AsSpan(directoryLength + 1);
+            }
+            else
+            {
+                folder = GetOrAddFolders(root, path, out fileName);
+            }
+
+            previousPath = path;
+            previousDirectoryLength = directoryLength;
+            previousFolder = folder;
+
+            if (folder.Files.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(fileName))
+                continue;
+
+            folder.Files[fileName.Length == path.Length ? path : fileName.ToString()] = new CASCFile(path);
+        }
+
+        return root;
+    }
+
+    // a path as the storage keeps it: '/' as the separator, with no empty names (no leading, trailing or doubled separators).
+    // The lookups and the paths of the root file are both normalized, so a path is found the same way whichever separators it was written with.
+    // The paths of the root file are already normalized, so they are returned as they are.
+    internal static string NormalizePath(string path)
+    {
+        if (!path.Contains('\\', StringComparison.Ordinal) && !path.StartsWith('/') && !path.EndsWith('/') && !path.Contains("//", StringComparison.Ordinal))
+            return path;
+
+        return string.Join('/', path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
     /// <summary>
     /// Gets a value indicating whether a file exists. The path is case-insensitive, and either '/' or '\' may be used as the separator.
     /// </summary>
@@ -405,54 +481,31 @@ public sealed class CASCStorage : IDisposable
         return createArgs;
     }
 
-    private static Dictionary<string, MNDXEntry> CreateEntriesByPath(List<MNDXEntry> entries)
+    // the folder of a normalized path's file, adding the folders that do not exist yet; a name is only made a string when its folder is added
+    private static CASCFolder GetOrAddFolders(CASCFolder root, string path, out ReadOnlySpan<char> fileName)
     {
-        Dictionary<string, MNDXEntry> entriesByPath = new(entries.Count, StringComparer.OrdinalIgnoreCase);
+        CASCFolder folder = root;
+        ReadOnlySpan<char> remaining = path;
+        int separatorIndex;
 
-        foreach (MNDXEntry entry in entries)
+        while ((separatorIndex = remaining.IndexOf('/')) >= 0)
         {
-            entriesByPath.TryAdd(entry.Path, entry);
-        }
+            ReadOnlySpan<char> folderName = remaining[..separatorIndex];
 
-        return entriesByPath;
-    }
-
-    private static CASCFolder CreateFolderTree(List<MNDXEntry> entries)
-    {
-        CASCFolder root = new("root");
-
-        foreach (MNDXEntry entry in entries)
-        {
-            CASCFolder folder = root;
-            ReadOnlySpan<char> remaining = entry.Path;
-            int separatorIndex;
-
-            // the same parts as splitting on '/' and '\'; a name is only made a string when it is added
-            while ((separatorIndex = remaining.IndexOfAny('/', '\\')) >= 0)
+            if (!folder.Folders.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(folderName, out CASCFolder? subfolder))
             {
-                ReadOnlySpan<char> folderName = remaining[..separatorIndex];
-
-                if (!folder.Folders.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(folderName, out CASCFolder? subfolder))
-                {
-                    subfolder = new CASCFolder(folderName.ToString());
-                    folder.Folders[subfolder.Name] = subfolder;
-                }
-
-                folder = subfolder;
-                remaining = remaining[(separatorIndex + 1)..];
+                subfolder = new CASCFolder(folderName.ToString());
+                folder.Folders[subfolder.Name] = subfolder;
             }
 
-            if (remaining.IsEmpty || folder.Files.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(remaining))
-                continue;
-
-            folder.Files[remaining.Length == entry.Path.Length ? entry.Path : remaining.ToString()] = new CASCFile(entry.Path);
+            folder = subfolder;
+            remaining = remaining[(separatorIndex + 1)..];
         }
 
-        return root;
-    }
+        fileName = remaining;
 
-    // the paths in the storage only use '/'
-    private static string NormalizePath(string path) => path.Contains('\\', StringComparison.Ordinal) ? path.Replace('\\', '/') : path;
+        return folder;
+    }
 
     // null or empty is the root
     private bool TryGetFolder(string? directory, [NotNullWhen(true)] out CASCFolder? folder)

@@ -1,8 +1,9 @@
-﻿namespace Heroes.StormData.Extensions;
+namespace Heroes.StormData.Extensions;
 
 internal static class CASCFolderExtensions
 {
-    // the same separators the storage's folder tree is built with (see CASCStorage)
+    // both, because the folder trees of MPQ archives use '\' and a path that is looked up may use either; empty names are skipped,
+    // the same as CASCStorage.NormalizePath, which the folder tree of a CASC storage is built from
     private static readonly char[] _pathSeparators = ['/', '\\'];
 
     /// <summary>
