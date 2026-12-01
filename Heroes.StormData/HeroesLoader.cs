@@ -472,9 +472,11 @@ public sealed class HeroesLoader
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but loading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="HeroesLoaderOptions.MapTitle"/> is empty or white space.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="HeroesLoaderOptions.GameStringsLocale"/> is not a defined <see cref="StormLocale"/> value.</exception>
     /// <exception cref="KeyNotFoundException"><see cref="HeroesLoaderOptions.MapTitle"/> was not found.</exception>
+    /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
     public void Load(HeroesLoaderOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -550,6 +552,7 @@ public sealed class HeroesLoader
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="mapTitle"/> is <see langword="null"/>, empty, or white space.</exception>
     /// <exception cref="KeyNotFoundException">The map was not found. The current <c>mapmod</c> stays loaded.</exception>
+    /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
     public void LoadMapMod(string mapTitle)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mapTitle);
@@ -580,6 +583,9 @@ public sealed class HeroesLoader
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but reloading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The map was found, but a previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).
+    /// </exception>
     public bool TryLoadMapMod(string? mapTitle)
     {
         if (string.IsNullOrWhiteSpace(mapTitle))
@@ -632,6 +638,7 @@ public sealed class HeroesLoader
     /// If this throws while loading, all the gamestrings are removed and <see cref="GameStringsLocale"/> is <see langword="null"/>, so it can be called again.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="locale"/> is not a defined <see cref="StormLocale"/> value.</exception>
+    /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
     public void LoadGameStrings(StormLocale locale = StormLocale.ENUS)
     {
         ThrowIfLocaleNotDefined(locale, nameof(locale));
