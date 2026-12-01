@@ -303,6 +303,118 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void GetCASCConfig_Path_IsNotReadOnly()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+
+        // assert
+        cascConfig.IsReadOnly.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void AsReadOnly_ChangedSettings_CopiesEverySetting()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = CreateChangedCASCConfig();
+
+        // act
+        CASCStorageConfig readOnlyConfig = cascConfig.AsReadOnly();
+
+        // assert
+        readOnlyConfig.Should().NotBeSameAs(cascConfig);
+        readOnlyConfig.IsReadOnly.Should().BeTrue();
+        readOnlyConfig.HeroesDirectoryPath.Should().Be("heroes");
+        readOnlyConfig.Product.Should().Be(HeroesLoader.ProductName);
+        readOnlyConfig.IsOnline.Should().BeFalse();
+        readOnlyConfig.Region.Should().Be("us");
+        readOnlyConfig.DownloadMissingLocalFiles.Should().BeTrue();
+        readOnlyConfig.CacheDirectory.Should().Be("cache");
+        readOnlyConfig.LogFilePath.Should().Be("log.txt");
+        readOnlyConfig.BodyReadIdleTimeout.Should().Be(TimeSpan.FromSeconds(5));
+        readOnlyConfig.EnableParallelism.Should().BeFalse();
+        readOnlyConfig.CDNIndexDownloadParallelism.Should().Be(3);
+        readOnlyConfig.PrefetchParallelism.Should().Be(7);
+    }
+
+    [TestMethod]
+    public void AsReadOnly_OnlineConfig_KeepsProductAndIsOnline()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(true);
+
+        // act
+        CASCStorageConfig readOnlyConfig = cascConfig.AsReadOnly();
+
+        // assert
+        readOnlyConfig.HeroesDirectoryPath.Should().BeNull();
+        readOnlyConfig.Product.Should().Be(HeroesLoader.ProductPtrName);
+        readOnlyConfig.IsOnline.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void AsReadOnly_OriginalChangedAfterwards_CopyIsUnchangedAndOriginalIsNotReadOnly()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = CreateChangedCASCConfig();
+        CASCStorageConfig readOnlyConfig = cascConfig.AsReadOnly();
+
+        // act
+        cascConfig.CacheDirectory = "other";
+        cascConfig.EnableParallelism = true;
+        cascConfig.PrefetchParallelism = 99;
+
+        // assert
+        cascConfig.IsReadOnly.Should().BeFalse();
+        readOnlyConfig.CacheDirectory.Should().Be("cache");
+        readOnlyConfig.EnableParallelism.Should().BeFalse();
+        readOnlyConfig.PrefetchParallelism.Should().Be(7);
+    }
+
+    [TestMethod]
+    public void AsReadOnly_AlreadyReadOnly_ReturnsSameInstance()
+    {
+        // arrange
+        CASCStorageConfig readOnlyConfig = HeroesLoader.GetCASCConfig("heroes").AsReadOnly();
+
+        // act
+        CASCStorageConfig result = readOnlyConfig.AsReadOnly();
+
+        // assert
+        result.Should().BeSameAs(readOnlyConfig);
+    }
+
+    [TestMethod]
+    [DataRow(nameof(CASCStorageConfig.DownloadMissingLocalFiles))]
+    [DataRow(nameof(CASCStorageConfig.CacheDirectory))]
+    [DataRow(nameof(CASCStorageConfig.LogFilePath))]
+    [DataRow(nameof(CASCStorageConfig.BodyReadIdleTimeout))]
+    [DataRow(nameof(CASCStorageConfig.EnableParallelism))]
+    [DataRow(nameof(CASCStorageConfig.CDNIndexDownloadParallelism))]
+    [DataRow(nameof(CASCStorageConfig.PrefetchParallelism))]
+    public void Setter_ReadOnly_ThrowsInvalidOperationException(string propertyName)
+    {
+        // arrange
+        CASCStorageConfig readOnlyConfig = HeroesLoader.GetCASCConfig("heroes").AsReadOnly();
+
+        // act
+        Action act = propertyName switch
+        {
+            nameof(CASCStorageConfig.DownloadMissingLocalFiles) => () => readOnlyConfig.DownloadMissingLocalFiles = true,
+            nameof(CASCStorageConfig.CacheDirectory) => () => readOnlyConfig.CacheDirectory = "cache",
+            nameof(CASCStorageConfig.LogFilePath) => () => readOnlyConfig.LogFilePath = "log.txt",
+            nameof(CASCStorageConfig.BodyReadIdleTimeout) => () => readOnlyConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5),
+            nameof(CASCStorageConfig.EnableParallelism) => () => readOnlyConfig.EnableParallelism = false,
+            nameof(CASCStorageConfig.CDNIndexDownloadParallelism) => () => readOnlyConfig.CDNIndexDownloadParallelism = 3,
+            nameof(CASCStorageConfig.PrefetchParallelism) => () => readOnlyConfig.PrefetchParallelism = 7,
+            _ => throw new ArgumentOutOfRangeException(nameof(propertyName), propertyName, null),
+        };
+
+        // assert
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [TestMethod]
     public void LoadMapMod_MapTitleInDifferentCase_LoadedMapTitleIsTheMapsTitle()
     {
         // arrange
@@ -1922,6 +2034,21 @@ public sealed class HeroesLoaderTests
         sourceContainer.AddModContainer(stormModContainer);
 
         return stormModContainer;
+    }
+
+    // a local config with every setting changed from its default
+    private static CASCStorageConfig CreateChangedCASCConfig()
+    {
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+        cascConfig.DownloadMissingLocalFiles = true;
+        cascConfig.CacheDirectory = "cache";
+        cascConfig.LogFilePath = "log.txt";
+        cascConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5);
+        cascConfig.EnableParallelism = false;
+        cascConfig.CDNIndexDownloadParallelism = 3;
+        cascConfig.PrefetchParallelism = 7;
+
+        return cascConfig;
     }
 
     private void SetTryGetFile(string path, string? mpqEntryPath, Stream stream)

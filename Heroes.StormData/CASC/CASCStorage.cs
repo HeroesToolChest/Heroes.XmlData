@@ -77,8 +77,12 @@ public sealed class CASCStorage : IDisposable
     }
 
     /// <summary>
-    /// Gets the <see cref="CASCStorageConfig"/> the storage was opened with.
+    /// Gets the settings the storage was opened with.
     /// </summary>
+    /// <remarks>
+    /// It is a read-only copy (<see cref="CASCStorageConfig.IsReadOnly"/>) of the <see cref="CASCStorageConfig"/> passed in when the storage was opened,
+    /// so changing that config afterwards does not change it, and that config can be changed and used to open another storage.
+    /// </remarks>
     public CASCStorageConfig Config { get; }
 
     /// <summary>
@@ -158,6 +162,9 @@ public sealed class CASCStorage : IDisposable
 
     internal static CASCStorage Open(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress)
     {
+        // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
+        config = config.AsReadOnly();
+
         IDisposable? log = OpenLog(config);
 
         ClientHandler clientHandler;
@@ -177,6 +184,9 @@ public sealed class CASCStorage : IDisposable
 
     internal static async Task<CASCStorage> OpenAsync(CASCStorageConfig config, HttpClient httpClient, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
     {
+        // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
+        config = config.AsReadOnly();
+
         IDisposable? log = OpenLog(config);
 
         ClientHandler clientHandler;

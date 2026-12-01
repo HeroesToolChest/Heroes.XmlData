@@ -52,11 +52,27 @@ public sealed class CASCStorageConfig
     public string Region { get; } = "us";
 
     /// <summary>
+    /// Gets a value indicating whether the settings can no longer be changed. The <see cref="CASCStorage.Config"/> of an opened storage is read-only:
+    /// it is a copy of the config the storage was opened with, so changing that config afterwards does not change it, and the config can be changed and used again.
+    /// </summary>
+    public bool IsReadOnly { get; private init; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a file missing from a local installation is downloaded from Blizzard's online servers.
     /// This loads the CDN indices from the installation when the storage is opened, which takes a little longer. It does nothing for an online storage.
     /// The default is <see langword="false"/>.
     /// </summary>
-    public bool DownloadMissingLocalFiles { get; set; }
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public bool DownloadMissingLocalFiles
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the directory to keep the files downloaded from Blizzard's online servers in, so they are read from there the next time,
@@ -67,7 +83,17 @@ public sealed class CASCStorageConfig
     /// An online load of the stormmods, gamestrings, and depot cache keeps about 335 MB.
     /// </para>
     /// </summary>
-    public string? CacheDirectory { get; set; }
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public string? CacheDirectory
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the path of the file that TACTLib's log is written to while the storage is open, or <see langword="null"/> to not write a log.
@@ -78,7 +104,17 @@ public sealed class CASCStorageConfig
     /// each log file also gets the other's messages; give each storage its own file, because two storages writing to the same file overwrite each other's lines.
     /// </para>
     /// </summary>
-    public string? LogFilePath { get; set; }
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public string? LogFilePath
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets how long a download from Blizzard's online servers can go without receiving any data before it is abandoned and the next server is tried.
@@ -93,11 +129,14 @@ public sealed class CASCStorageConfig
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive and is not <see cref="Timeout.InfiniteTimeSpan"/>, or it is more than <see cref="int.MaxValue"/> milliseconds.</exception>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
     public TimeSpan BodyReadIdleTimeout
     {
         get;
         set
         {
+            ThrowIfReadOnly();
+
             if (value != Timeout.InfiniteTimeSpan && (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue))
                 throw new ArgumentOutOfRangeException(nameof(value), value, $"The value must be positive and at most {int.MaxValue} milliseconds, or {nameof(Timeout)}.{nameof(Timeout.InfiniteTimeSpan)}.");
 
@@ -114,7 +153,17 @@ public sealed class CASCStorageConfig
     /// It is read when the storage is opened.
     /// </para>
     /// </summary>
-    public bool EnableParallelism { get; set; } = true;
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public bool EnableParallelism
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            field = value;
+        }
+    } = true;
 
     /// <summary>
     /// Gets or sets how many CDN indices of an online storage are downloaded at a time when the storage is opened. The default is 8.
@@ -124,11 +173,13 @@ public sealed class CASCStorageConfig
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
     public int CDNIndexDownloadParallelism
     {
         get;
         set
         {
+            ThrowIfReadOnly();
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
 
             field = value;
@@ -144,11 +195,13 @@ public sealed class CASCStorageConfig
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
     public int PrefetchParallelism
     {
         get;
         set
         {
+            ThrowIfReadOnly();
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
 
             field = value;
@@ -168,4 +221,34 @@ public sealed class CASCStorageConfig
     internal static CASCStorageConfig ForLocal(string heroesDirectoryPath) => new(heroesDirectoryPath, HeroesLoader.ProductName, false);
 
     internal static CASCStorageConfig ForOnline(bool isPtr) => new(null, isPtr ? HeroesLoader.ProductPtrName : HeroesLoader.ProductName, true);
+
+    /// <summary>
+    /// Creates a read-only copy of the config, for a storage to keep, so the caller's config can still be changed.
+    /// </summary>
+    /// <returns>The read-only copy, or this config if it is already read-only.</returns>
+    internal CASCStorageConfig AsReadOnly()
+    {
+        if (IsReadOnly)
+            return this;
+
+        return new CASCStorageConfig(HeroesDirectoryPath, Product, IsOnline)
+        {
+            DownloadMissingLocalFiles = DownloadMissingLocalFiles,
+            CacheDirectory = CacheDirectory,
+            LogFilePath = LogFilePath,
+            BodyReadIdleTimeout = BodyReadIdleTimeout,
+            EnableParallelism = EnableParallelism,
+            CDNIndexDownloadParallelism = CDNIndexDownloadParallelism,
+            PrefetchParallelism = PrefetchParallelism,
+
+            // last, so the settings above can still be set
+            IsReadOnly = true,
+        };
+    }
+
+    private void ThrowIfReadOnly()
+    {
+        if (IsReadOnly)
+            throw new InvalidOperationException("The config is read-only: it is the config of an opened storage. Change the config the storage was opened with instead.");
+    }
 }
