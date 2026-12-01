@@ -875,7 +875,8 @@ public sealed class HeroesLoaderTests
         heroesLoader.Load(options);
 
         // assert
-        _heroesSource.ReceivedCalls().Should().BeEmpty();
+        // the only call is the lookup that checks the map's title still finds the loaded map; nothing is loaded or unloaded
+        _heroesSource.ReceivedCalls().Select(call => call.GetMethodInfo().Name).Should().OnlyContain(name => name == nameof(IHeroesSource.TryGetS2MAProperties));
     }
 
     [TestMethod]

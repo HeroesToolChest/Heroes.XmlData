@@ -396,6 +396,85 @@ public sealed class HeroesLoaderCustomModTests
     }
 
     [TestMethod]
+    public void LoadMapMod_LoadedMapAgain_DoesNotReloadIt()
+    {
+        // arrange
+        _heroesLoader.LoadCustomMod(new ManualModLoader(ModName).AddStormMaps([CreateStormMap("Alterac Pass", "maps/first.s2ma")]));
+        _heroesLoader.LoadMapMod("Alterac Pass");
+        StormModContainer mapContainer = GetMapContainer();
+
+        // act
+        _heroesLoader.LoadMapMod("alterac pass");
+
+        // assert
+        GetMapContainer().Should().BeSameAs(mapContainer);
+        _heroesLoader.LoadedMapTitle.Should().Be("Alterac Pass");
+    }
+
+    [TestMethod]
+    public void LoadMapMod_CustomMapWithTheLoadedMapsTitleLoadedSince_LoadsTheNewMap()
+    {
+        // arrange
+        _heroesLoader.LoadCustomMod(new ManualModLoader(ModName).AddStormMaps([CreateStormMap("Alterac Pass", "maps/first.s2ma")]));
+        _heroesLoader.LoadMapMod("Alterac Pass");
+        StormModContainer firstMapContainer = GetMapContainer();
+
+        // a later custom map with the same title replaces the first one in the lookups
+        StormMap secondStormMap = CreateStormMap("Alterac Pass", "maps/second.s2ma");
+        _heroesLoader.LoadCustomMod(new ManualModLoader("second").AddStormMaps([secondStormMap]));
+
+        // act
+        _heroesLoader.LoadMapMod("Alterac Pass");
+
+        // assert
+        StormModContainer secondMapContainer = GetMapContainer();
+        secondMapContainer.Should().NotBeSameAs(firstMapContainer);
+        _heroesLoader.GetLoadedStormMapDependencies().Should().ContainSingle().Which.RelativePath.Should().Contain("second");
+        _heroesLoader.GetStormMap("Alterac Pass").S2MAFilePath.Should().Be(secondStormMap.S2MAFilePath);
+        _heroesLoader.LoadedMapTitle.Should().Be("Alterac Pass");
+    }
+
+    [TestMethod]
+    public void TryLoadMapMod_CustomMapWithTheLoadedMapsTitleLoadedSince_LoadsTheNewMapAndReloadsGameStrings()
+    {
+        // arrange
+        _heroesLoader.LoadGameStrings(StormLocale.ENUS);
+        _heroesLoader.LoadCustomMod(new ManualModLoader(ModName).AddStormMaps([CreateStormMap("Alterac Pass", "maps/first.s2ma")]));
+        _heroesLoader.LoadMapMod("Alterac Pass");
+        StormModContainer firstMapContainer = GetMapContainer();
+
+        _heroesLoader.LoadCustomMod(new ManualModLoader("second").AddStormMaps([CreateStormMap("Alterac Pass", "maps/second.s2ma")]));
+
+        // act
+        bool result = _heroesLoader.TryLoadMapMod("Alterac Pass");
+
+        // assert
+        result.Should().BeTrue();
+        GetMapContainer().Should().NotBeSameAs(firstMapContainer);
+        _heroesLoader.GetLoadedStormMapDependencies().Should().ContainSingle().Which.RelativePath.Should().Contain("second");
+        _heroesLoader.GameStringsLocale.Should().Be(StormLocale.ENUS);
+    }
+
+    [TestMethod]
+    public void LoadMapMod_LoadedCustomMapsModUnloadedAndNoOtherMapHasTheTitle_KeepsTheLoadedMap()
+    {
+        // arrange
+        _heroesLoader.LoadCustomMod(new ManualModLoader(ModName).AddStormMaps([CreateStormMap("Alterac Pass", "maps/first.s2ma")]));
+        _heroesLoader.LoadMapMod("Alterac Pass");
+        StormModContainer mapContainer = GetMapContainer();
+
+        _heroesLoader.UnloadCustomMods();
+
+        // act
+        bool result = _heroesLoader.TryLoadMapMod("Alterac Pass");
+
+        // assert
+        result.Should().BeTrue();
+        GetMapContainer().Should().BeSameAs(mapContainer);
+        _heroesLoader.LoadedMapTitle.Should().Be("Alterac Pass");
+    }
+
+    [TestMethod]
     public void LoadCustomMod_Null_ThrowsArgumentNullException()
     {
         // act
@@ -427,4 +506,8 @@ public sealed class HeroesLoaderCustomModTests
 
         return directory;
     }
+
+    // the container of the loaded map's own stormmod; a reloaded map has a new one
+    private StormModContainer GetMapContainer() =>
+        _heroesLoader.GetLoadedStormModContainers().Should().ContainSingle(container => container.StormModType == StormModType.Map).Which;
 }

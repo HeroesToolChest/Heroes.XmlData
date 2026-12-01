@@ -50,6 +50,10 @@ public sealed class HeroesLoader
     private bool _isDepotCacheLoaded;
     private bool _stormModsLoadFailed;
 
+    // the map that LoadedMapTitle was loaded from, so a map with the same title that replaces it in the lookups
+    // (a custom map loaded afterwards) is loaded instead of being taken for the loaded one
+    private S2MAProperties? _loadedS2MAProperties;
+
     private HeroesLoader(IHeroesSource heroesSource, ModsInfoFile? modsInfoFile)
     {
         _heroesSource = heroesSource;
@@ -443,7 +447,8 @@ public sealed class HeroesLoader
     /// Unloads all the custom mods, removing all of their data (the XML, file, style, <c>assets.txt</c>, gamestring, and map data).
     /// <para>
     /// The base and map data stays loaded, including any values the custom mods had overridden.
-    /// <see cref="GameStringsLocale"/> is not changed, and nothing is reloaded. A <c>mapmod</c> of a custom map stays loaded.
+    /// <see cref="GameStringsLocale"/> is not changed, and nothing is reloaded. A <c>mapmod</c> of a custom map stays loaded;
+    /// loading its title afterwards loads the depot cache map with that title instead, if there is one, and otherwise does nothing.
     /// </para>
     /// </summary>
     /// <returns><see langword="true"/> if a custom mod was unloaded; otherwise <see langword="false"/>.</returns>
@@ -547,6 +552,7 @@ public sealed class HeroesLoader
     /// </param>
     /// <remarks>
     /// The title is looked up before the base <c>stormmods</c> are loaded, so a map that is not found does not load them.
+    /// Asking for the loaded map does nothing, unless a custom mod loaded since has a map with the same title, which overrides it, so that map is loaded instead.
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but reloading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
     /// </remarks>
@@ -580,6 +586,7 @@ public sealed class HeroesLoader
     /// </returns>
     /// <remarks>
     /// Only a map that is not found returns <see langword="false"/>. Other failures still throw.
+    /// Asking for the loaded map does nothing, unless a custom mod loaded since has a map with the same title, which overrides it, so that map is loaded instead.
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but reloading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
     /// </remarks>
@@ -621,6 +628,7 @@ public sealed class HeroesLoader
 
         _heroesSource.UnloadStormMapMod();
         LoadedMapTitle = null;
+        _loadedS2MAProperties = null;
 
         return true;
     }
@@ -991,7 +999,7 @@ public sealed class HeroesLoader
             return true;
 
         // loads the depot cache if needed, and finds the map the same way as the other map methods
-        if (!TryGetMapProperties(mapTitle, out _, out S2MVProperties? s2mvProperties))
+        if (!TryGetMapProperties(mapTitle, out S2MAProperties? s2maProperties, out S2MVProperties? s2mvProperties))
             return false;
 
         // use the map's own title, so LoadedMapTitle does not depend on the casing that was passed in
@@ -1007,18 +1015,28 @@ public sealed class HeroesLoader
             // the previous map was already unloaded and the new one may be partially loaded, so remove what is there
             _heroesSource.UnloadStormMapMod();
             LoadedMapTitle = null;
+            _loadedS2MAProperties = null;
 
             throw;
         }
 
         LoadedMapTitle = headerTitle;
+        _loadedS2MAProperties = s2maProperties;
         mapChanged = true;
 
         return true;
     }
 
-    // the loaded map is not looked up again, so asking for it does nothing
-    private bool IsLoadedMapTitle(string mapTitle) => string.Equals(LoadedMapTitle, mapTitle, StringComparison.OrdinalIgnoreCase);
+    // asking for the loaded map does nothing. The title is not the loaded map anymore once it finds a different map: a custom map with the same title
+    // was loaded since, which overrides it. If it finds no map (the loaded custom map's mod was unloaded since), it still means the loaded map.
+    private bool IsLoadedMapTitle(string mapTitle)
+    {
+        if (!string.Equals(LoadedMapTitle, mapTitle, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // the depot cache was loaded when the map was, so this lookup does not load anything
+        return !_heroesSource.TryGetS2MAProperties(mapTitle, out S2MAProperties? s2maProperties) || ReferenceEquals(s2maProperties, _loadedS2MAProperties);
+    }
 
     private void EnsureDepotCacheLoaded()
     {
