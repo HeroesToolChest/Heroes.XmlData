@@ -15,6 +15,16 @@ public sealed class CASCStorageConfig
     /// </summary>
     public const string DefaultLogFilePath = "tactlib.log";
 
+    /// <summary>
+    /// The default <see cref="CDNIndexDownloadParallelism"/>.
+    /// </summary>
+    public const int DefaultCDNIndexDownloadParallelism = 8;
+
+    /// <summary>
+    /// The default <see cref="PrefetchParallelism"/>.
+    /// </summary>
+    public const int DefaultPrefetchParallelism = 16;
+
     private CASCStorageConfig(string? heroesDirectoryPath, string product, bool isOnline)
     {
         HeroesDirectoryPath = heroesDirectoryPath;
@@ -94,6 +104,66 @@ public sealed class CASCStorageConfig
             field = value;
         }
     } = HttpCDNClient.DefaultBodyReadIdleTimeout;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the storage does work at the same time on more than one thread. The default is <see langword="true"/>.
+    /// <para>
+    /// When <see langword="false"/>, the files of the root file are looked up and the file lookup of the storage is built on one thread,
+    /// the blocks of a large file are decoded on the thread that reads it, and the CDN indices and prefetched files are downloaded one at a time,
+    /// whatever <see cref="CDNIndexDownloadParallelism"/> and <see cref="PrefetchParallelism"/> are set to.
+    /// It is read when the storage is opened.
+    /// </para>
+    /// </summary>
+    public bool EnableParallelism { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets how many CDN indices of an online storage are downloaded at a time when the storage is opened. The default is 8.
+    /// <para>
+    /// It is only used for an online storage, and only when <see cref="EnableParallelism"/> is <see langword="true"/>. 1 downloads them one at a time.
+    /// It is read when the storage is opened.
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int CDNIndexDownloadParallelism
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+
+            field = value;
+        }
+    } = DefaultCDNIndexDownloadParallelism;
+
+    /// <summary>
+    /// Gets or sets how many files of an online storage are downloaded at a time when they are prefetched, before the files of a stormmod or the depot cache are read.
+    /// The default is 16.
+    /// <para>
+    /// It is only used for an online storage, and only when <see cref="EnableParallelism"/> is <see langword="true"/>. 1 downloads them one at a time.
+    /// It is read when the storage is opened.
+    /// </para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public int PrefetchParallelism
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+
+            field = value;
+        }
+    } = DefaultPrefetchParallelism;
+
+    /// <summary>
+    /// Gets the number of CDN indices that are downloaded at a time, from <see cref="EnableParallelism"/> and <see cref="CDNIndexDownloadParallelism"/>.
+    /// </summary>
+    internal int EffectiveCDNIndexDownloadParallelism => EnableParallelism ? CDNIndexDownloadParallelism : 1;
+
+    /// <summary>
+    /// Gets the number of prefetched files that are downloaded at a time, from <see cref="EnableParallelism"/> and <see cref="PrefetchParallelism"/>.
+    /// </summary>
+    internal int EffectivePrefetchParallelism => EnableParallelism ? PrefetchParallelism : 1;
 
     internal static CASCStorageConfig ForLocal(string heroesDirectoryPath) => new(heroesDirectoryPath, HeroesLoader.ProductName, false);
 

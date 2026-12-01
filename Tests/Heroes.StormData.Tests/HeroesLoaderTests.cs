@@ -224,6 +224,85 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void GetOnlineCASCConfig_ParallelismIsEnabledWithDefaultCounts()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // assert
+        cascConfig.EnableParallelism.Should().BeTrue();
+        cascConfig.CDNIndexDownloadParallelism.Should().Be(8);
+        cascConfig.PrefetchParallelism.Should().Be(16);
+        cascConfig.EffectiveCDNIndexDownloadParallelism.Should().Be(8);
+        cascConfig.EffectivePrefetchParallelism.Should().Be(16);
+    }
+
+    [TestMethod]
+    public void EnableParallelism_False_EffectiveCountsAreOne()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+        cascConfig.CDNIndexDownloadParallelism = 4;
+        cascConfig.PrefetchParallelism = 32;
+
+        // act
+        cascConfig.EnableParallelism = false;
+
+        // assert
+        cascConfig.CDNIndexDownloadParallelism.Should().Be(4);
+        cascConfig.PrefetchParallelism.Should().Be(32);
+        cascConfig.EffectiveCDNIndexDownloadParallelism.Should().Be(1);
+        cascConfig.EffectivePrefetchParallelism.Should().Be(1);
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(int.MaxValue)]
+    public void ParallelismCounts_Positive_AreSet(int count)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        cascConfig.CDNIndexDownloadParallelism = count;
+        cascConfig.PrefetchParallelism = count;
+
+        // assert
+        cascConfig.EffectiveCDNIndexDownloadParallelism.Should().Be(count);
+        cascConfig.EffectivePrefetchParallelism.Should().Be(count);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void CDNIndexDownloadParallelism_LessThanOne_ThrowsArgumentOutOfRangeException(int count)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => cascConfig.CDNIndexDownloadParallelism = count;
+
+        // assert
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("value");
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
+    public void PrefetchParallelism_LessThanOne_ThrowsArgumentOutOfRangeException(int count)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => cascConfig.PrefetchParallelism = count;
+
+        // assert
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("value");
+    }
+
+    [TestMethod]
     public void LoadMapMod_MapTitleInDifferentCase_LoadedMapTitleIsTheMapsTitle()
     {
         // arrange

@@ -23,12 +23,6 @@ namespace Heroes.StormData.CASC;
 /// </remarks>
 public sealed class CASCStorage : IDisposable
 {
-    // the CDN indices of an online storage are downloaded this many at a time
-    private const int CDNIndexDownloadParallelism = 8;
-
-    // the files of an online storage that are prefetched are downloaded this many at a time
-    private const int PrefetchParallelism = 16;
-
     // the installation info file of a local installation, the same as TACTLib's ClientCreateArgs.InstallInfoFileName
     private const string BuildInfoFileName = ".build.info";
 
@@ -44,6 +38,9 @@ public sealed class CASCStorage : IDisposable
     // the downloaded files that have not been read yet, by the same paths as _entriesByPath; a file is removed when it is read
     private readonly ConcurrentDictionary<string, Stream> _prefetchedFiles = new(StringComparer.OrdinalIgnoreCase);
 
+    // the files of an online storage that are prefetched are downloaded this many at a time; read from the config when the storage is opened
+    private readonly int _prefetchParallelism;
+
     private volatile bool _isDisposed;
 
     private CASCStorage(CASCStorageConfig config, ClientHandler clientHandler, IDisposable? log)
@@ -56,16 +53,26 @@ public sealed class CASCStorage : IDisposable
 
         VersionName = clientHandler.InstallationInfo.Values.GetValueOrDefault("Version");
 
-        // both only read the entries, so they are built at the same time
-        Dictionary<string, MNDXEntry>? entriesByPath = null;
-        CASCFolder? root = null;
+        _prefetchParallelism = config.EffectivePrefetchParallelism;
 
-        Parallel.Invoke(
-            () => entriesByPath = CreateEntriesByPath(_productHandler.Entries),
-            () => root = CreateFolderTree(_productHandler.Entries));
+        if (config.EnableParallelism)
+        {
+            // both only read the entries, so they are built at the same time
+            Dictionary<string, MNDXEntry>? entriesByPath = null;
+            CASCFolder? root = null;
 
-        _entriesByPath = entriesByPath!;
-        Root = root!;
+            Parallel.Invoke(
+                () => entriesByPath = CreateEntriesByPath(_productHandler.Entries),
+                () => root = CreateFolderTree(_productHandler.Entries));
+
+            _entriesByPath = entriesByPath!;
+            Root = root!;
+        }
+        else
+        {
+            _entriesByPath = CreateEntriesByPath(_productHandler.Entries);
+            Root = CreateFolderTree(_productHandler.Entries);
+        }
     }
 
     /// <summary>
@@ -282,7 +289,7 @@ public sealed class CASCStorage : IDisposable
 
         ParallelOptions parallelOptions = new()
         {
-            MaxDegreeOfParallelism = PrefetchParallelism,
+            MaxDegreeOfParallelism = _prefetchParallelism,
             TaskScheduler = TaskScheduler.Default,
         };
 
@@ -350,6 +357,7 @@ public sealed class CASCStorage : IDisposable
         {
             Product = config.Product,
             Progress = progress,
+            MaxDegreeOfParallelism = config.EnableParallelism ? -1 : 1,
         };
 
         if (config.IsOnline)
@@ -357,8 +365,7 @@ public sealed class CASCStorage : IDisposable
             createArgs.VersionSource = ClientCreateArgs.InstallMode.Remote;
             createArgs.UseContainer = false;
             createArgs.OnlineRegion = config.Region;
-            createArgs.ParallelCDNIndexLoading = true;
-            createArgs.MaxCDNIndexLoadingParallelism = CDNIndexDownloadParallelism;
+            createArgs.MaxCDNIndexLoadingParallelism = config.EffectiveCDNIndexDownloadParallelism;
         }
         else
         {
