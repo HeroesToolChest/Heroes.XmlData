@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using TACTLib.Client;
 using TACTLib.Config;
 using TACTLib.Core.Product.MNDX;
@@ -39,14 +38,13 @@ public sealed class CASCStorage : IDisposable
     // by full path with '/' separators, case-insensitive, the same lookup as CASCLib
     private readonly Dictionary<string, MNDXEntry> _entriesByPath;
 
-    // the downloaded files that have not been read yet, by the same paths as _entriesByPath; a file is removed when it is read
-    private readonly ConcurrentDictionary<string, Stream> _prefetchedFiles = new(StringComparer.OrdinalIgnoreCase);
+    // the prefetched files that have not been read yet, and the ones whose download failed, by the same paths as _entriesByPath; a file is removed when it is read
+    private readonly PrefetchedFiles _prefetchedFiles = new();
 
     // the files of an online storage that are prefetched are downloaded this many at a time; read from the config when the storage is opened
     private readonly int _prefetchParallelism;
 
-    // held while a prefetched file is added and while _isDisposed is set, so a file downloaded while the storage is disposed is either
-    // added before Dispose releases the prefetched files, or not added at all
+    // held while _isDisposed is set, so the storage is only closed once
     private readonly Lock _disposeLock = new();
 
     private volatile bool _isDisposed;
@@ -132,12 +130,8 @@ public sealed class CASCStorage : IDisposable
 
         _clientHandler.Dispose();
 
-        // a prefetch still downloading no longer adds its files (see PrefetchFileAsync), so these are all of them
-        foreach (string path in _prefetchedFiles.Keys)
-        {
-            if (_prefetchedFiles.TryRemove(path, out Stream? stream))
-                stream.Dispose();
-        }
+        // a prefetch still downloading no longer adds its files
+        _prefetchedFiles.Dispose();
 
         _log?.Dispose();
     }
@@ -344,14 +338,18 @@ public sealed class CASCStorage : IDisposable
     /// <param name="path">The full path of the file in the storage.</param>
     /// <returns>The file's contents, or <see langword="null"/> if the file does not exist or could not be read.</returns>
     /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    /// <exception cref="Exception">
+    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string})"/>),
+    /// that download's error is thrown, and the file is not downloaded again.
+    /// </exception>
     internal Stream? OpenFile(string path)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         string normalizedPath = NormalizePath(path);
 
-        // a prefetched file is only read once, then it is opened again like any other file
-        if (_prefetchedFiles.TryRemove(normalizedPath, out Stream? prefetchedStream))
+        // a prefetched file, or its download's error, is only taken once, then it is opened again like any other file
+        if (_prefetchedFiles.TryTake(normalizedPath, out Stream? prefetchedStream))
             return prefetchedStream;
 
         if (!_entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
@@ -370,8 +368,13 @@ public sealed class CASCStorage : IDisposable
     /// </returns>
     /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
     /// <remarks>
+    /// <para>
     /// The loading that reads the files is synchronous, so this waits for the downloads, which run on the thread pool.
-    /// A file that could not be downloaded is skipped; it is downloaded again (and the error thrown) when it is read.
+    /// </para>
+    /// <para>
+    /// A file that could not be downloaded does not stop the others. Its error is kept instead: reading the file before the scope is disposed throws that error,
+    /// without downloading the file again and waiting for the same servers a second time. After the scope is disposed, reading it downloads it again.
+    /// </para>
     /// </remarks>
     internal IDisposable? Prefetch(IEnumerable<string> paths)
     {
@@ -387,7 +390,7 @@ public sealed class CASCStorage : IDisposable
         {
             string normalizedPath = NormalizePath(path);
 
-            if (addedPaths.Add(normalizedPath) && !_prefetchedFiles.ContainsKey(normalizedPath) && _entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
+            if (addedPaths.Add(normalizedPath) && !_prefetchedFiles.Contains(normalizedPath) && _entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
                 files.Add((normalizedPath, entry));
         }
 
@@ -402,7 +405,7 @@ public sealed class CASCStorage : IDisposable
 
         Parallel.ForEachAsync(files, parallelOptions, PrefetchFileAsync).GetAwaiter().GetResult();
 
-        return new PrefetchScope(this, files.ConvertAll(file => file.Path));
+        return new PrefetchScope(_prefetchedFiles, files.ConvertAll(file => file.Path));
     }
 
     // the same .build.info file and product lookup that the storage is opened with (see TACTLib's ClientHandler)
@@ -545,45 +548,31 @@ public sealed class CASCStorage : IDisposable
             stream = await _clientHandler.OpenCKeyAsync(file.Entry.Key, cancellationToken).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception)
+        catch (Exception exception)
 #pragma warning restore CA1031 // Do not catch general exception types
         {
-            // read again when the file is opened, which then throws the error
+            // kept, so reading the file throws it instead of downloading the file again and waiting for the same servers a second time
+            _prefetchedFiles.AddFailure(file.Path, exception);
             return;
         }
 
         if (stream is null)
             return;
 
-        // checked and added together, so the file is not added after Dispose has released the prefetched files
-        lock (_disposeLock)
-        {
-            if (!_isDisposed && _prefetchedFiles.TryAdd(file.Path, stream))
-                return;
-        }
-
-        // the storage is disposed, or the file was already prefetched
-        await stream.DisposeAsync().ConfigureAwait(false);
-    }
-
-    private void ReleasePrefetchedFiles(List<string> paths)
-    {
-        foreach (string path in paths)
-        {
-            if (_prefetchedFiles.TryRemove(path, out Stream? stream))
-                stream.Dispose();
-        }
+        // not added if the storage is disposed, or the file was already prefetched
+        if (!_prefetchedFiles.TryAdd(file.Path, stream))
+            await stream.DisposeAsync().ConfigureAwait(false);
     }
 
     private sealed class PrefetchScope : IDisposable
     {
-        private readonly CASCStorage _cascStorage;
+        private readonly PrefetchedFiles _prefetchedFiles;
         private readonly List<string> _paths;
         private bool _isDisposed;
 
-        public PrefetchScope(CASCStorage cascStorage, List<string> paths)
+        public PrefetchScope(PrefetchedFiles prefetchedFiles, List<string> paths)
         {
-            _cascStorage = cascStorage;
+            _prefetchedFiles = prefetchedFiles;
             _paths = paths;
         }
 
@@ -593,7 +582,7 @@ public sealed class CASCStorage : IDisposable
                 return;
 
             _isDisposed = true;
-            _cascStorage.ReleasePrefetchedFiles(_paths);
+            _prefetchedFiles.Release(_paths);
         }
     }
 }
