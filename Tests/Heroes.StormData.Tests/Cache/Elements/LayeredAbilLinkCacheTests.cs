@@ -132,7 +132,7 @@ public sealed class LayeredAbilLinkCacheTests
         _baseAbilLinkCache.AddId("attack");
 
         // act
-        bool result = _layeredAbilLinkCache.TryGetAbilLinkId(2, out string? id);
+        bool result = _layeredAbilLinkCache.TryGetAbilLinkId(1, out string? id);
 
         // assert
         result.Should().BeTrue();
@@ -143,8 +143,7 @@ public sealed class LayeredAbilLinkCacheTests
     [DataRow(int.MinValue)]
     [DataRow(-1)]
     [DataRow(0)]
-    [DataRow(1)]
-    [DataRow(3)]
+    [DataRow(2)]
     [DataRow(int.MaxValue)]
     public void TryGetAbilLinkId_IndexHasNoId_ReturnsFalse(int abilLink)
     {
@@ -173,7 +172,7 @@ public sealed class LayeredAbilLinkCacheTests
 
         // assert
         result.Should().BeTrue();
-        abilLink.Should().Be(3);
+        abilLink.Should().Be(2);
     }
 
     [TestMethod]

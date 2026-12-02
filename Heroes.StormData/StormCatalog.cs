@@ -895,12 +895,13 @@ public sealed class StormCatalog
     /// </para>
     /// <para>
     /// Not every <c>id</c> is an ability that is defined: an ability link can be to an ability that does not exist,
-    /// and a few are an ability with its command (e.g. <c>SamuroMirrorImage,Execute</c>).
+    /// a few are an ability with its command (e.g. <c>SamuroMirrorImage,Execute</c>), and an ability link that has a token with no value is the text of the token
+    /// (e.g. <c>##abil##</c>, from the core <c>CActorRange</c> <c>RangeAbil</c>).
     /// </para>
     /// </summary>
     /// <returns>
-    /// A new list of the <c>id</c>s in index order, with no index skipped. The indexes start at <c>1</c>, so the <c>id</c> of an index is at the list position one less than it
-    /// (e.g. index <c>1</c> is at position <c>0</c>), and the list's count is the last index.
+    /// A new list of the <c>id</c>s in index order, with no index skipped. The indexes start at <c>0</c>, so the <c>id</c> of an index is at the same list position,
+    /// and the list's count is one more than the last index.
     /// An index that has no <c>id</c> is an empty string, which is the default element (the element with no <c>id</c>) of each ability class (e.g. <c>CAbilEffectTarget</c>).
     /// Loading or unloading afterwards does not change it.
     /// </returns>
@@ -913,7 +914,7 @@ public sealed class StormCatalog
     /// <param name="abilLink">The index of the ability link.</param>
     /// <param name="id">When this method returns, contains the <c>id</c> of the ability link, if found; otherwise, <see langword="null"/>.</param>
     /// <returns>
-    /// <see langword="true"/> if the index has an <c>id</c>; otherwise <see langword="false"/>, which is when the index is out of range (the first index is <c>1</c>)
+    /// <see langword="true"/> if the index has an <c>id</c>; otherwise <see langword="false"/>, which is when the index is out of range (the first index is <c>0</c>)
     /// or has no <c>id</c> (the default element of each ability class).
     /// </returns>
     public bool TryGetAbilLinkId(int abilLink, [NotNullWhen(true)] out string? id) => _layeredDataStorage.AbilLinks.TryGetAbilLinkId(abilLink, out id);

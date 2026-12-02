@@ -13,6 +13,11 @@ namespace Heroes.StormData.Xml.Parsing;
 /// <para>
 /// A field of a <c>parent</c> that has a token (e.g. <c>&lt;Abil Link="##abil##" /&gt;</c>) is seen at each element that has that parent, with the element's token value.
 /// </para>
+/// <para>
+/// A token that has no value (e.g. <c>&lt;?token id="abil" type="CAbilLink"?&gt;</c>) is kept as it is, so the ability link is the text of the token (e.g. <c>##abil##</c>).
+/// The game sees that too: the core <c>CActorRange</c> <c>RangeAbil</c> has <c>&lt;Abil Link="##abil##" /&gt;</c> with no value for its token,
+/// and <c>##abil##</c> takes the index between <c>move</c> and <c>attack</c>.
+/// </para>
 /// </remarks>
 internal sealed class AbilLinkCollector
 {
@@ -126,7 +131,7 @@ internal sealed class AbilLinkCollector
         {
             foreach (AbilLinkField tokenField in template.TokenFields)
             {
-                AddAbilLinkOfField(elementName, tokenField, StormXmlTokenReplacer.Replace(tokenField.Value, _tokenValues));
+                AddAbilLinkOfField(elementName, tokenField, ReplaceTokens(tokenField.Value));
             }
         }
 
@@ -146,7 +151,7 @@ internal sealed class AbilLinkCollector
 
                 _tokenFields.Add(field);
 
-                AddAbilLinkOfField(elementName, field, StormXmlTokenReplacer.Replace(field.Value, _tokenValues));
+                AddAbilLinkOfField(elementName, field, ReplaceTokens(field.Value));
             }
             else
             {
@@ -224,12 +229,15 @@ internal sealed class AbilLinkCollector
 
         value = value.Trim();
 
-        // no value, or it has a token that has no value
-        if (value.IsEmpty || value.Contains(StormXmlConstants.TokenDelimiter, StringComparison.Ordinal))
+        // no value
+        if (value.IsEmpty)
             return;
 
         _abilLinkCache.AddId(value);
     }
+
+    // replaces the tokens of an ability link field with their values, a token that has no value (an empty value) is kept as it is
+    private string ReplaceTokens(string value) => StormXmlTokenReplacer.Replace(value, new NonEmptyTokenValueLookup(_tokenValues.GetAlternateLookup<ReadOnlySpan<char>>()));
 
     // the catalog of the element (e.g. Actor for CActorRange), the parent of an element is in the same catalog
     private string GetCatalogName(string elementName)
@@ -371,5 +379,11 @@ internal sealed class AbilLinkCollector
 
         if (_tokens.Count > 0 || _tokenFields.Count > 0 || _templates.Count > 0)
             _abilLinkCache.SetTemplate(catalogName, id, new AbilLinkTemplate(parent, [.. _tokens], [.. _tokenFields]));
+    }
+
+    // a token that has an empty value has no value, <?token id="abil" type="CAbilLink"?> has an empty value
+    private readonly struct NonEmptyTokenValueLookup(Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> tokenValues) : IStormXmlTokenValueLookup
+    {
+        public bool TryGetValue(ReadOnlySpan<char> name, [NotNullWhen(true)] out string? value) => tokenValues.TryGetValue(name, out value) && value.Length > 0;
     }
 }

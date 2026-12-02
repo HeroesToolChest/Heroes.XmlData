@@ -4,17 +4,17 @@ namespace Heroes.StormData.Cache.Elements;
 /// Gets the ability link indexes across the base, map, and custom data storages.
 /// <para>
 /// The index of an ability link is its position in the order the game first sees it while loading the XML data, which is the base data, then the map data, and then the custom data.
-/// The indexes start at <c>1</c>. The default element (the element with no <c>id</c>) of each ability class also takes an index.
+/// The indexes start at <c>0</c>. The default element (the element with no <c>id</c>) of each ability class also takes an index.
 /// </para>
 /// </summary>
 internal sealed class LayeredAbilLinkCache
 {
     // the index of the first ability link
-    private const int FirstIndex = 1;
+    private const int FirstIndex = 0;
 
     private readonly AbilLinkCache[] _abilLinkCaches;
 
-    // the ids in index order, the first one is index 1. An index that has no id is an empty string
+    // the ids in index order, the first one is index 0. An index that has no id is an empty string
     private string[] _ids = [];
     private Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexById = new Dictionary<string, int>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
     private int _version = -1;
@@ -29,7 +29,7 @@ internal sealed class LayeredAbilLinkCache
     /// Gets the <c>id</c>s of the ability links in index order.
     /// </summary>
     /// <returns>
-    /// A new list of the <c>id</c>s in index order. The first index is <c>1</c>, so the <c>id</c> of an index is at the position one less than it.
+    /// A new list of the <c>id</c>s in index order. The first index is <c>0</c>, so the <c>id</c> of an index is at the same position.
     /// An index that has no <c>id</c> is an empty string.
     /// </returns>
     public List<string> GetAbilLinkIds()

@@ -307,7 +307,8 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakSadism", "AlarakDiscordStrike", "AlarakLightningSurge");
+        // the element with the token is seen too, as the text of its token that has no value
+        GetIds().Should().Equal("##abil##", "AlarakSadism", "AlarakDiscordStrike", "AlarakLightningSurge");
     }
 
     [TestMethod]
@@ -325,7 +326,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]
@@ -383,7 +384,7 @@ public sealed class AbilLinkCollectorTests
     }
 
     [TestMethod]
-    public void Parse_TokenHasNoValue_AddsNothing()
+    public void Parse_TokenHasNoValue_AddsTextOfToken()
     {
         // act
         Parse(
@@ -397,7 +398,8 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().BeEmpty();
+        // a token that has no value is kept as it is, like the core RangeAbil that the game sees as the ability link ##abil##
+        GetIds().Should().Equal("##abil##", "##other##");
     }
 
     [TestMethod]
@@ -414,7 +416,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().BeEmpty();
+        GetIds().Should().Equal("##abil##");
     }
 
     [TestMethod]
@@ -435,7 +437,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakDiscordStrike", "AlarakSadism");
+        GetIds().Should().Equal("##abil##", "##queryAbil##", "AlarakDiscordStrike", "AlarakSadism");
     }
 
     [TestMethod]
@@ -454,7 +456,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]
@@ -477,7 +479,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakSadism");
+        GetIds().Should().Equal("##abil##", "##queryAbil##", "AlarakSadism");
     }
 
     [TestMethod]
@@ -495,7 +497,7 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]
@@ -521,7 +523,7 @@ public sealed class AbilLinkCollectorTests
             mapAbilLinkCollector);
 
         // assert
-        _abilLinkCache.Entries.Should().BeEmpty();
+        _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("##abil##", false));
         mapAbilLinkCache.Entries.Should().Equal(new AbilLinkEntry("MapAbility", false));
     }
 
@@ -557,8 +559,8 @@ public sealed class AbilLinkCollectorTests
             """);
 
         // assert
-        mapAbilLinkCache.Entries.Select(x => x.Value).Should().Equal("MapAbility", "MapQueryAbility");
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        mapAbilLinkCache.Entries.Select(x => x.Value).Should().Equal("##queryAbil##", "MapAbility", "MapQueryAbility");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]
@@ -592,7 +594,7 @@ public sealed class AbilLinkCollectorTests
 
         // assert
         mapAbilLinkCache.Entries.Select(x => x.Value).Should().Equal("MapAbility");
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]
@@ -634,7 +636,7 @@ public sealed class AbilLinkCollectorTests
 
         // assert
         collectorElements.Select(x => (x.ElementName, x.Id, x.Parent)).Should().Equal(elements.Select(x => (x.ElementName, x.Id, x.Parent)));
-        GetIds().Should().Equal("AlarakDiscordStrike");
+        GetIds().Should().Equal("##abil##", "AlarakDiscordStrike");
     }
 
     [TestMethod]

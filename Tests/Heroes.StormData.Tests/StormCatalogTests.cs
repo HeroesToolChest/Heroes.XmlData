@@ -2183,11 +2183,11 @@ public sealed class StormCatalogTests
         // assert
         ids.Should().Equal(string.Empty, string.Empty, "attack", "AlarakDiscordStrike", "MapAbility", "CustomAbility");
 
-        // the id of an index is at the position one less than it
+        // the id of an index is at the same position, the first index is 0
         for (int i = 0; i < ids.Count; i++)
         {
             if (ids[i].Length > 0)
-                _stormCatalog.GetAbilLink(ids[i]).Should().Be(i + 1);
+                _stormCatalog.GetAbilLink(ids[i]).Should().Be(i);
         }
     }
 
@@ -2208,10 +2208,10 @@ public sealed class StormCatalogTests
     }
 
     [TestMethod]
-    [DataRow(3, "attack")]
-    [DataRow(4, "AlarakDiscordStrike")]
-    [DataRow(5, "MapAbility")]
-    [DataRow(6, "CustomAbility")]
+    [DataRow(2, "attack")]
+    [DataRow(3, "AlarakDiscordStrike")]
+    [DataRow(4, "MapAbility")]
+    [DataRow(5, "CustomAbility")]
     public void TryGetAbilLinkId_IndexHasId_ReturnsTrueAndId(int abilLink, string expectedId)
     {
         // arrange
@@ -2230,8 +2230,7 @@ public sealed class StormCatalogTests
     [DataRow(-1)]
     [DataRow(0)]
     [DataRow(1)]
-    [DataRow(2)]
-    [DataRow(7)]
+    [DataRow(6)]
     public void TryGetAbilLinkId_IndexHasNoId_ReturnsFalseAndNull(int abilLink)
     {
         // arrange
@@ -2252,10 +2251,10 @@ public sealed class StormCatalogTests
         AddAbilLinks();
 
         // act
-        Action act = () => _stormCatalog.GetAbilLinkId(7);
+        Action act = () => _stormCatalog.GetAbilLinkId(6);
 
         // assert
-        act.Should().Throw<KeyNotFoundException>().WithMessage("*7*");
+        act.Should().Throw<KeyNotFoundException>().WithMessage("*6*");
     }
 
     [TestMethod]
@@ -2269,8 +2268,8 @@ public sealed class StormCatalogTests
 
         // assert
         result.Should().BeTrue();
-        abilLink.Should().Be(5);
-        _stormCatalog.GetAbilLink("MapAbility").Should().Be(5);
+        abilLink.Should().Be(4);
+        _stormCatalog.GetAbilLink("MapAbility").Should().Be(4);
     }
 
     [TestMethod]
