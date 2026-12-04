@@ -14,6 +14,7 @@ internal static class StormDefaultData
           <CBehaviorBuff>
             <DamageResponse ModifyLimit="0" ModifyFraction="1" />
           </CBehaviorBuff>
+          <CScoreValueCustom default="1" />
         </Catalog>
         """;
 
