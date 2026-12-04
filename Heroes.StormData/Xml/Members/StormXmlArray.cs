@@ -5,12 +5,16 @@ namespace Heroes.StormData.Xml.Members;
 /// </summary>
 public sealed class StormXmlArray
 {
-    // the properties in the array
-    private readonly List<StormXmlMember> _stormXmlMembers;
+    // the properties in the array. A null is a removed item (removed="1"), so the items after it keep their indexes
+    private readonly List<StormXmlMember?> _stormXmlMembers;
 
     // some members in the array can be indexed by name. Created on the first named index, as almost every array has none
     // and a merged element clones every array
     private Dictionary<string, int>? _indexByMemberName;
+
+    // the indexes (numerical or named) of the removed="1" items, in the order of the XML. They are removed from the earlier definitions
+    // this array is merged into, so they are not members of this array. Created on the first one, as almost every array has none
+    private List<string>? _removedIndexes;
 
     internal StormXmlArray(bool isArray)
         : this(isArray, 0)
@@ -21,7 +25,7 @@ public sealed class StormXmlArray
     private StormXmlArray(bool isArray, int capacity)
     {
         IsArray = isArray;
-        _stormXmlMembers = new List<StormXmlMember>(capacity);
+        _stormXmlMembers = new List<StormXmlMember?>(capacity);
     }
 
     /// <summary>
@@ -105,9 +109,9 @@ public sealed class StormXmlArray
     public bool TryGetMember(ReadOnlySpan<char> name, [NotNullWhen(true)] out StormXmlArray? member)
     {
         // a single entry made from an attribute has a value but no members
-        if (!IsArray && _stormXmlMembers.Count > 0)
+        if (!IsArray && _stormXmlMembers.Count > 0 && _stormXmlMembers[0] is StormXmlMember singleMember)
         {
-            if (_stormXmlMembers[0].TryGetMember(name, out member))
+            if (singleMember.TryGetMember(name, out member))
             {
                 return true;
             }
@@ -173,7 +177,7 @@ public sealed class StormXmlArray
             if (index >= 0 && index < _stormXmlMembers.Count)
             {
                 member = _stormXmlMembers[index];
-                return true;
+                return member is not null;
             }
         }
 
@@ -210,13 +214,13 @@ public sealed class StormXmlArray
                 if (numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count)
                 {
                     member = _stormXmlMembers[numericalIndex];
-                    return true;
+                    return member is not null;
                 }
             }
             else if (_indexByMemberName is not null && _indexByMemberName.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out int index))
             {
                 member = _stormXmlMembers[index];
-                return true;
+                return member is not null;
             }
         }
 
@@ -234,7 +238,7 @@ public sealed class StormXmlArray
         if (!IsArray)
             return false;
 
-        return index >= 0 && index < _stormXmlMembers.Count;
+        return index >= 0 && index < _stormXmlMembers.Count && _stormXmlMembers[index] is not null;
     }
 
     /// <summary>
@@ -262,7 +266,7 @@ public sealed class StormXmlArray
 
         if (int.TryParse(name, out int numericalIndex))
         {
-            return numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count;
+            return numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count && _stormXmlMembers[numericalIndex] is not null;
         }
 
         return _indexByMemberName is not null && _indexByMemberName.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(name);
@@ -271,6 +275,9 @@ public sealed class StormXmlArray
     /// <summary>
     /// Gets all the indexes of the array in positional order. A named index is returned as its name; otherwise, the numerical index is returned as a string.
     /// Each returned index can be passed to <see cref="ByIndex"/> or <see cref="GetByIndex(string)"/>.
+    /// <para>
+    /// An item removed by a later definition (<c>removed="1"</c>) is left out, and the items after it keep their indexes, so the numerical indexes can have gaps.
+    /// </para>
     /// </summary>
     /// <returns>The indexes of the array, or an empty list if this instance does not represent an array.</returns>
     public IReadOnlyList<string> GetIndexes()
@@ -278,16 +285,23 @@ public sealed class StormXmlArray
         if (!IsArray || _stormXmlMembers.Count < 1)
             return [];
 
-        string[] indexes = new string[_stormXmlMembers.Count];
+        string?[] namedIndexesByPosition = new string?[_stormXmlMembers.Count];
 
         if (_indexByMemberName is not null)
         {
             foreach ((string namedIndex, int position) in _indexByMemberName)
-                indexes[position] = namedIndex;
+                namedIndexesByPosition[position] = namedIndex;
         }
 
-        for (int i = 0; i < indexes.Length; i++)
-            indexes[i] ??= i.ToString(CultureInfo.InvariantCulture);
+        List<string> indexes = new(_stormXmlMembers.Count);
+
+        for (int i = 0; i < _stormXmlMembers.Count; i++)
+        {
+            if (_stormXmlMembers[i] is null)
+                continue;
+
+            indexes.Add(namedIndexesByPosition[i] ?? i.ToString(CultureInfo.InvariantCulture));
+        }
 
         return indexes;
     }
@@ -300,8 +314,10 @@ public sealed class StormXmlArray
     internal void AddMember(StormXmlMember member, StormXmlMember rootMember)
     {
         // a single entry only holds one member, so a repeated element merges over the earlier one
-        if (!IsArray && _stormXmlMembers.Count > 0)
-            _stormXmlMembers[0].Merge(member, rootMember);
+        if (!IsArray && _stormXmlMembers.Count > 0 && _stormXmlMembers[0] is StormXmlMember singleMember)
+            singleMember.Merge(member, rootMember);
+        else if (!IsArray && _stormXmlMembers.Count > 0)
+            _stormXmlMembers[0] = member;
         else
             _stormXmlMembers.Add(member);
     }
@@ -334,6 +350,11 @@ public sealed class StormXmlArray
         }
     }
 
+    internal void AddRemovedIndex(string index)
+    {
+        (_removedIndexes ??= []).Add(index);
+    }
+
     internal void Merge(StormXmlArray other, StormXmlMember rootMember)
     {
         if (ReferenceEquals(this, other))
@@ -342,31 +363,11 @@ public sealed class StormXmlArray
         if (other.Value.HasValue)
             Value = new StormXmlValue(other.Value.RawValue, rootMember);
 
-        if (other._stormXmlMembers.Count < 1)
-            return;
+        if (other._stormXmlMembers.Count > 0)
+            MergeMembers(other, rootMember);
 
-        // the named indexes are stored as name -> position, so invert them to resolve a position back to its name
-        Dictionary<int, string>? namedIndexesByPosition = null;
-
-        if (other._indexByMemberName is not null && other._indexByMemberName.Count > 0)
-        {
-            namedIndexesByPosition = new Dictionary<int, string>(other._indexByMemberName.Count);
-
-            foreach ((string namedIndex, int position) in other._indexByMemberName)
-            {
-                namedIndexesByPosition[position] = namedIndex;
-            }
-        }
-
-        for (int i = 0; i < other._stormXmlMembers.Count; i++)
-        {
-            StormXmlMember otherMember = other._stormXmlMembers[i];
-
-            if (namedIndexesByPosition is not null && namedIndexesByPosition.TryGetValue(i, out string? namedIndex))
-                MergeMemberByNamedIndex(namedIndex, otherMember, rootMember);
-            else
-                MergeMemberByIndex(i, otherMember, rootMember);
-        }
+        if (other._removedIndexes is not null)
+            RemoveIndexes(other._removedIndexes);
     }
 
     internal StormXmlArray Clone(StormXmlMember rootMember)
@@ -379,10 +380,69 @@ public sealed class StormXmlArray
         if (_indexByMemberName is not null)
             clone._indexByMemberName = new Dictionary<string, int>(_indexByMemberName, StringComparer.Ordinal);
 
-        foreach (StormXmlMember stormXmlMember in _stormXmlMembers)
-            clone._stormXmlMembers.Add(stormXmlMember.Clone(rootMember));
+        if (_removedIndexes is not null)
+            clone._removedIndexes = [.. _removedIndexes];
+
+        foreach (StormXmlMember? stormXmlMember in _stormXmlMembers)
+            clone._stormXmlMembers.Add(stormXmlMember?.Clone(rootMember));
 
         return clone;
+    }
+
+    private void MergeMembers(StormXmlArray other, StormXmlMember rootMember)
+    {
+        // the named indexes are stored as name -> position, so invert them to resolve a position back to its name
+        Dictionary<int, string>? namedIndexesByPosition = null;
+
+        if (other._indexByMemberName is not null && other._indexByMemberName.Count > 0)
+        {
+#if NET11_0_OR_GREATER
+            namedIndexesByPosition = [with(other._indexByMemberName.Count)];
+#else
+            namedIndexesByPosition = new Dictionary<int, string>(other._indexByMemberName.Count);
+#endif
+            foreach ((string namedIndex, int position) in other._indexByMemberName)
+            {
+                namedIndexesByPosition[position] = namedIndex;
+            }
+        }
+
+        for (int i = 0; i < other._stormXmlMembers.Count; i++)
+        {
+            // a removed item does not override the item at its index
+            if (other._stormXmlMembers[i] is not StormXmlMember otherMember)
+                continue;
+
+            if (namedIndexesByPosition is not null && namedIndexesByPosition.TryGetValue(i, out string? namedIndex))
+                MergeMemberByNamedIndex(namedIndex, otherMember, rootMember);
+            else
+                MergeMemberByIndex(i, otherMember, rootMember);
+        }
+    }
+
+    // a removed item leaves a gap (a null), so the items after it keep their indexes
+    private void RemoveIndexes(List<string> removedIndexes)
+    {
+        foreach (string removedIndex in removedIndexes)
+        {
+            if (int.TryParse(removedIndex, out int numericalIndex))
+            {
+                if (numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count)
+                    _stormXmlMembers[numericalIndex] = null;
+            }
+            else if (_indexByMemberName is not null && _indexByMemberName.Remove(removedIndex, out int position))
+            {
+                _stormXmlMembers[position] = null;
+            }
+        }
+
+        // the gaps at the end are not followed by an item, so they are dropped
+        int count = _stormXmlMembers.Count;
+
+        while (count > 0 && _stormXmlMembers[count - 1] is null)
+            count--;
+
+        _stormXmlMembers.RemoveRange(count, _stormXmlMembers.Count - count);
     }
 
     private void MergeMemberByIndex(int index, StormXmlMember otherMember, StormXmlMember rootMember)

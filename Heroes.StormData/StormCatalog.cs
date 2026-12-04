@@ -436,7 +436,11 @@ public sealed class StormCatalog
     {
         HashSet<string> elementNames = _layeredDataStorage.Elements.GetClassElementNamesByCatalogName(catalogName);
 
+#if NET11_0_OR_GREATER
+        List<string> elementNamesWithDeclaration = [with(elementNames.Count)];
+#else
         List<string> elementNamesWithDeclaration = new(elementNames.Count);
+#endif
 
         foreach (string elementName in elementNames)
             elementNamesWithDeclaration.Add(string.Concat(ClassElementDeclarationString, elementName));
@@ -819,8 +823,11 @@ public sealed class StormCatalog
         while (currentValue.StartsWith('#'))
         {
             // most constants are not references, so the set is only made for the ones that are
+#if NET11_0_OR_GREATER
+            referencedNames ??= [with(StringComparer.Ordinal), constant.Name];
+#else
             referencedNames ??= new HashSet<string>(StringComparer.Ordinal) { constant.Name };
-
+#endif
             string referencedName = currentValue[1..];
 
             if (!referencedNames.Add(referencedName) || !TryGetStyleConstant(referencedName, out constant))

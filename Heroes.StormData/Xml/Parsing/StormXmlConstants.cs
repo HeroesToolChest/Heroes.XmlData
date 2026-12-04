@@ -10,6 +10,7 @@ internal sealed class StormXmlConstants
     public const string DefaultAttributeName = "default";
     public const string IndexAttributeName = "index";
     public const string ValueAttributeName = "value";
+    public const string RemovedAttributeName = "removed";
     public const string ConstElementName = "const";
     public const string TokenInstructionName = "token";
     public const string TokenTypeAttributeName = "type";

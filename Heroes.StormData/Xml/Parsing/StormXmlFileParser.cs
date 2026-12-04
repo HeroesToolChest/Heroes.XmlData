@@ -187,6 +187,13 @@ internal sealed class StormXmlFileParser
                 // the value as it is in the XML, in the order of the XML
                 rawElement?.AddAttribute(parentElementName, elementName, name, value);
 
+                // removed="1" marks an array item that is removed from the earlier definitions this element is merged into; it is not a member itself
+                if (resolveValues && name.Equals(StormXmlConstants.RemovedAttributeName, StringComparison.OrdinalIgnoreCase))
+                {
+                    stormXmlMember.IsRemoved = value == "1";
+                    continue;
+                }
+
                 if (name.Equals(StormXmlConstants.IdAttributeName, StringComparison.Ordinal))
                     isIdAttribute = true;
                 else if (!isArray && name.Equals(StormXmlConstants.IndexAttributeName, StringComparison.OrdinalIgnoreCase))

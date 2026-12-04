@@ -49,6 +49,14 @@ public sealed class StormXmlMember
     internal bool IsArrayItem { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the member has a <c>removed="1"</c> attribute (e.g. <c>&lt;LayoutButtons index="16" removed="1" /&gt;</c>).
+    /// <para>
+    /// Such a member with an <c>index</c> attribute is not added to its parent's <see cref="StormXmlArray"/>. Instead, its index is removed from the earlier definitions the array is merged into.
+    /// </para>
+    /// </summary>
+    internal bool IsRemoved { get; set; }
+
+    /// <summary>
     /// Gets the member with the specified name.
     /// </summary>
     /// <param name="name">The name of the member to get. The name is case-sensitive.</param>
@@ -148,6 +156,13 @@ public sealed class StormXmlMember
         if (!arrayExists || currentArray is null)
         {
             currentArray = new StormXmlArray(member.IsArrayItem);
+        }
+
+        // only an indexed member can be removed, as the index is what is removed
+        if (member.IsRemoved && index is not null)
+        {
+            currentArray.AddRemovedIndex(index);
+            return;
         }
 
         if (!member.IsArrayItem && member.TryGetMember(StormXmlConstants.ValueAttributeName, out StormXmlArray? valueProperty))

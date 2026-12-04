@@ -1,4 +1,4 @@
-﻿namespace Heroes.StormData.Xml.Members.Tests;
+namespace Heroes.StormData.Xml.Members.Tests;
 
 [TestClass]
 public sealed class StormXmlMemberTests
@@ -22,6 +22,7 @@ public sealed class StormXmlMemberTests
         // assert
         member.Count.Should().Be(0);
         member.IsArrayItem.Should().BeFalse();
+        member.IsRemoved.Should().BeFalse();
         member.Value.HasValue.Should().BeFalse();
     }
 
@@ -385,6 +386,75 @@ public sealed class StormXmlMemberTests
         // assert
         parent["Flags"].ByIndex[0].Should().BeSameAs(a);
         parent["Flags"].ByIndex[1].Should().BeSameAs(b);
+    }
+
+    [TestMethod]
+    [TestCategory("Add(member, index)")]
+    public void AddMember_RemovedMemberWithNumericalIndex_IsNotAddedToArray()
+    {
+        // arrange
+        StormXmlMember parent = new("Parent");
+
+        // act
+        parent.Add(CreateRemovedMember("Item"), "2");
+
+        // assert
+        parent.ContainsMember("Item").Should().BeTrue();
+        parent["Item"].IsArray.Should().BeTrue();
+        parent["Item"].GetIndexes().Should().BeEmpty();
+        parent["Item"].ContainsIndex(0).Should().BeFalse();
+        parent["Item"].ContainsIndex(2).Should().BeFalse();
+    }
+
+    [TestMethod]
+    [TestCategory("Add(member, index)")]
+    public void AddMember_RemovedMemberWithNamedIndex_IsNotAddedToArray()
+    {
+        // arrange
+        StormXmlMember parent = new("Parent");
+
+        // act
+        parent.Add(CreateRemovedMember("Flags"), "Link");
+
+        // assert
+        parent["Flags"].GetIndexes().Should().BeEmpty();
+        parent["Flags"].ContainsIndex("Link").Should().BeFalse();
+    }
+
+    [TestMethod]
+    [TestCategory("Add(member, index)")]
+    public void AddMember_RemovedMemberAfterItems_KeepsItems()
+    {
+        // arrange
+        StormXmlMember parent = new("Parent");
+        StormXmlMember first = CreateArrayMember("Item");
+        StormXmlMember second = CreateArrayMember("Item");
+        parent.Add(first, "0");
+        parent.Add(second, "1");
+
+        // act
+        parent.Add(CreateRemovedMember("Item"), "2");
+
+        // assert
+        parent["Item"].GetIndexes().Should().Equal("0", "1");
+        parent["Item"].ByIndex[0].Should().BeSameAs(first);
+        parent["Item"].ByIndex[1].Should().BeSameAs(second);
+    }
+
+    [TestMethod]
+    [TestCategory("Add(member, index)")]
+    public void AddMember_RemovedMemberWithoutIndex_IsAddedAsUsual()
+    {
+        // arrange
+        StormXmlMember parent = new("Parent");
+        StormXmlMember removed = CreateRemovedMember("Item");
+
+        // act
+        parent.Add(removed);
+
+        // assert
+        parent["Item"].GetIndexes().Should().Equal("0");
+        parent["Item"].ByIndex[0].Should().BeSameAs(removed);
     }
 
     [TestMethod]
@@ -916,6 +986,122 @@ public sealed class StormXmlMemberTests
     }
 
     [TestMethod]
+    [TestCategory("Removed")]
+    public void Merge_RemovedNumericalIndex_RemovesArrayElementAndKeepsLaterIndexes()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Items", ("X", "0")), "0");
+        member.Add(CreateArrayMember("Items", ("X", "1")), "1");
+        member.Add(CreateArrayMember("Items", ("X", "2")), "2");
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateRemovedMember("Items"), "1");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Items"];
+
+        items.ContainsIndex(0).Should().BeTrue();
+        items.ContainsIndex(1).Should().BeFalse();
+        items.ContainsIndex(2).Should().BeTrue();
+        items.ByIndex[2].GetMember("X").Value.RawValue.Should().Be("2");
+    }
+
+    [TestMethod]
+    [TestCategory("Removed")]
+    public void Merge_RemovedNamedIndex_RemovesArrayElement()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Flags", ("value", "1")), "A");
+        member.Add(CreateArrayMember("Flags", ("value", "1")), "B");
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateRemovedMember("Flags"), "A");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray flags = member["Flags"];
+
+        flags.ContainsIndex("A").Should().BeFalse();
+        flags.ContainsIndex("B").Should().BeTrue();
+        flags.ByIndex[1].Should().BeSameAs(flags.ByIndex["B"]);
+    }
+
+    [TestMethod]
+    [TestCategory("Removed")]
+    public void Merge_RemovedIndexInNestedArray_RemovesNestedArrayElement()
+    {
+        // arrange
+        StormXmlMember layout = CreateArrayMember("CardLayouts");
+        layout.Add(CreateArrayMember("LayoutButtons", ("Face", "Hearthstone")));
+        layout.Add(CreateArrayMember("LayoutButtons", ("Face", "Attack")));
+        layout.Add(CreateArrayMember("LayoutButtons", ("Face", "Stop")));
+
+        StormXmlMember member = new("CUnit");
+        member.Add(layout, "0");
+
+        StormXmlMember otherLayout = CreateArrayMember("CardLayouts");
+        otherLayout.Add(CreateRemovedMember("LayoutButtons"), "1");
+
+        StormXmlMember other = new("CUnit");
+        other.Add(otherLayout, "0");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray layoutButtons = member["CardLayouts"].ByIndex[0]["LayoutButtons"];
+
+        layoutButtons.GetIndexes().Should().Equal("0", "2");
+        layoutButtons.ByIndex[2].GetMember("Face").Value.RawValue.Should().Be("Stop");
+    }
+
+    [TestMethod]
+    [TestCategory("Removed")]
+    public void Merge_RemovedIndexForNewArray_AddsArrayWithoutItems()
+    {
+        // arrange
+        StormXmlMember member = CreateMember("Parent", ("A", "1"));
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateRemovedMember("Items"), "0");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        member.ContainsMember("Items").Should().BeTrue();
+        member["Items"].GetIndexes().Should().BeEmpty();
+    }
+
+    [TestMethod]
+    [TestCategory("Removed")]
+    public void Merge_OtherHasRemovedIndex_DoesNotChangeOther()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Items", ("X", "0")), "0");
+        member.Add(CreateArrayMember("Items", ("X", "1")), "1");
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Items", ("X", "other")), "0");
+        other.Add(CreateRemovedMember("Items"), "1");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        other["Items"].GetIndexes().Should().Equal("0");
+        other["Items"].ByIndex[0].GetMember("X").Value.RawValue.Should().Be("other");
+    }
+
+    [TestMethod]
     public void Clone_ChildMembers_AreDeepCopied()
     {
         // arrange
@@ -968,6 +1154,28 @@ public sealed class StormXmlMemberTests
         clone["Flags"].ByIndex["A"].GetMember("X").Value.RawValue.Should().Be("1");
         clone["Flags"].ByIndex["B"].GetMember("X").Value.RawValue.Should().Be("2");
         clone["Flags"].ByIndex[1].GetMember("X").Value.RawValue.Should().Be("2");
+    }
+
+    [TestMethod]
+    [TestCategory("Removed")]
+    public void Clone_RemovedIndexes_AreStillRemovedWhenCloneIsMerged()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Items", ("X", "0")), "0");
+        member.Add(CreateArrayMember("Items", ("X", "1")), "1");
+        member.Add(CreateArrayMember("Items", ("X", "2")), "2");
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateRemovedMember("Items"), "1");
+
+        StormXmlMember clone = other.Clone();
+
+        // act
+        member.Merge(clone);
+
+        // assert
+        member["Items"].GetIndexes().Should().Equal("0", "2");
     }
 
     [TestMethod]
@@ -1519,6 +1727,15 @@ public sealed class StormXmlMemberTests
     {
         StormXmlMember member = CreateMember(name, attributes);
         member.IsArrayItem = true;
+
+        return member;
+    }
+
+    // same as CreateArrayMember, but flagged as removed (removed="1")
+    private static StormXmlMember CreateRemovedMember(string name)
+    {
+        StormXmlMember member = CreateArrayMember(name);
+        member.IsRemoved = true;
 
         return member;
     }
