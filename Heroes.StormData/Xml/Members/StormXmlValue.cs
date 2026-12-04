@@ -8,10 +8,19 @@ public readonly struct StormXmlValue
     private readonly string? _rawValue;
     private readonly StormXmlMember _rootMember;
 
+    // the id that ##id## is replaced with, once the value is inherited through a non-default element; otherwise null, and the root member's id is used
+    private readonly string? _fixedId;
+
     internal StormXmlValue(string rawValue, StormXmlMember rootMember)
+        : this(rawValue, rootMember, null)
+    {
+    }
+
+    private StormXmlValue(string? rawValue, StormXmlMember rootMember, string? fixedId)
     {
         _rawValue = rawValue;
         _rootMember = rootMember;
+        _fixedId = fixedId;
     }
 
     /// <summary>
@@ -65,11 +74,16 @@ public readonly struct StormXmlValue
     /// <summary>
     /// Gets the value with each <c>##name##</c> replaced by the value of the root element's member with that name,
     /// such as a <c>&lt;?token?&gt;</c> or the <c>id</c> attribute. A <c>##name##</c> with no match is left as written.
+    /// <para>
+    /// <c>##id##</c> is the <c>id</c> of the first element that is not a default element (<c>default="1"</c>) in the parent chain that has this value.
+    /// For example, a <c>Button/Tooltip/##id##</c> value from <c>&lt;CButton default="1"&gt;</c> is <c>Button/Tooltip/SummonMount</c>
+    /// in <c>SummonMount</c> and in each child of <c>SummonMount</c>, and a child's own value with <c>##id##</c> uses the child's <c>id</c>.
+    /// </para>
     /// </summary>
     /// <returns>The value with tokens replaced, or an empty string if there is no value.</returns>
     public string GetString()
     {
-        return StormXmlTokenReplacer.Replace(RawValue, new RootMemberTokenValueLookup(_rootMember));
+        return StormXmlTokenReplacer.Replace(RawValue, new RootMemberTokenValueLookup(_rootMember, _fixedId));
     }
 
     /// <summary>
@@ -166,11 +180,37 @@ public readonly struct StormXmlValue
     /// <returns>The value with tokens replaced, or an empty string if there is no value.</returns>
     public override string ToString() => GetString();
 
-    // a token is a member of the root element that has a value, such as a <?token?> or the id attribute
-    private readonly struct RootMemberTokenValueLookup(StormXmlMember rootMember) : IStormXmlTokenValueLookup
+    /// <summary>
+    /// Gets the same value under another root member (a merged or cloned element), keeping the id that <c>##id##</c> was fixed to.
+    /// </summary>
+    /// <param name="rootMember">The root member of the new element.</param>
+    /// <returns>The value under <paramref name="rootMember"/>.</returns>
+    internal StormXmlValue WithRootMember(StormXmlMember rootMember) => new(_rawValue, rootMember, _fixedId);
+
+    /// <summary>
+    /// Gets the value with <c>##id##</c> fixed to <paramref name="id"/>, unless it is already fixed to an earlier element's id or has no token.
+    /// </summary>
+    /// <param name="id">The <c>id</c> of the non-default element a child inherits this value through.</param>
+    /// <returns>The value with <c>##id##</c> fixed.</returns>
+    internal StormXmlValue WithFixedId(string id)
+    {
+        if (_fixedId is not null || _rawValue is null || !_rawValue.Contains(StormXmlConstants.TokenDelimiter, StringComparison.Ordinal))
+            return this;
+
+        return new StormXmlValue(_rawValue, _rootMember, id);
+    }
+
+    // a token is a member of the root element that has a value, such as a <?token?> or the id attribute. A fixed id replaces the root's id
+    private readonly struct RootMemberTokenValueLookup(StormXmlMember rootMember, string? fixedId) : IStormXmlTokenValueLookup
     {
         public bool TryGetValue(ReadOnlySpan<char> name, [NotNullWhen(true)] out string? value)
         {
+            if (fixedId is not null && name.Equals(StormXmlConstants.IdAttributeName, StringComparison.Ordinal))
+            {
+                value = fixedId;
+                return true;
+            }
+
             if (rootMember.TryGetMember(name, out StormXmlArray? stormXmlArray) && stormXmlArray.Value.HasValue)
             {
                 value = stormXmlArray.Value.RawValue;

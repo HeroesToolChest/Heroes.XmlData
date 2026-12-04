@@ -407,6 +407,147 @@ public class StormXmlElementMergerTests
     }
 
     [TestMethod]
+    public void GetMerged_ParentIsNotDefault_InheritedIdTokenUsesParentId()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = CreateSummonMountButtonsStorage(
+            """
+            <CButton id="AmazonWarTravelerSummonMount" parent="SummonMount">
+              <SimpleDisplayText value="Button/SimpleDisplayText/##id##" />
+            </CButton>
+            """);
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("AmazonWarTravelerSummonMount", "Button");
+
+        // assert - the tooltip is set up in SummonMount, the first element that is not a default element, while the child's own value uses its id
+        result.Should().NotBeNull();
+        result.Id.Should().Be("AmazonWarTravelerSummonMount");
+        result.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/SummonMount");
+        result.Members["Tooltip"].Value.RawValue.Should().Be("Button/Tooltip/##id##");
+        result.Members["SimpleDisplayText"].Value.GetString().Should().Be("Button/SimpleDisplayText/AmazonWarTravelerSummonMount");
+    }
+
+    [TestMethod]
+    public void GetMerged_ParentIsNotDefault_ParentItselfUsesItsOwnId()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = CreateSummonMountButtonsStorage(
+            """
+            <CButton id="AmazonWarTravelerSummonMount" parent="SummonMount" />
+            """);
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("SummonMount", "Button");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/SummonMount");
+    }
+
+    [TestMethod]
+    public void GetMerged_ChildOfNonDefaultParentSetsIdTokenValueAgain_UsesChildId()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = CreateSummonMountButtonsStorage(
+            """
+            <CButton id="AmazonWarTravelerSummonMount" parent="SummonMount">
+              <Tooltip value="Button/Tooltip/##id##" />
+            </CButton>
+            """);
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("AmazonWarTravelerSummonMount", "Button");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/AmazonWarTravelerSummonMount");
+    }
+
+    [TestMethod]
+    public void GetMerged_ChainOfNonDefaultElements_IdTokenUsesFirstNonDefaultElement()
+    {
+        // arrange - the grandchild inherits the tooltip through SummonMount, then the child
+        LayeredDataStorage layeredDataStorage = CreateSummonMountButtonsStorage(
+            """
+            <CButton id="AmazonWarTravelerSummonMount" parent="SummonMount" />
+            """,
+            """
+            <CButton id="AmazonWarTravelerSummonMountVariation" parent="AmazonWarTravelerSummonMount" />
+            """);
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("AmazonWarTravelerSummonMountVariation", "Button");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/SummonMount");
+    }
+
+    [TestMethod]
+    public void GetMerged_ParentIsNotDefault_TokenUsesChildTokenValue()
+    {
+        // arrange - only ##id## is kept from the non-default parent, a <?token?> value is the last one set
+        LayeredDataStorage layeredDataStorage = new();
+
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Custom);
+        dataStorage.ElementCache.CatalogByClassElement.Dictionary.Add("VoiceLine", "VoiceLine");
+
+        dataStorage.ElementCache.StormXmlElementByClassElement.Dictionary.Add("VoiceLine", XmlReaderHelper.GetStormXmlElement(
+            """
+            <CVoiceLine default="1">
+              <?token id="heroid" type="CHeroLink" value="Bogus"?>
+              <Hero value="##heroid##" />
+              <Name value="VoiceLine/Name/##id##/##heroid##" />
+            </CVoiceLine>
+            """,
+            layeredDataStorage));
+
+        Dictionary<string, StormXmlElement> newStormXmlElementById = new(StringComparer.Ordinal)
+        {
+            {
+                "ParentVoiceLine",
+                XmlReaderHelper.GetStormXmlElement(
+                    """
+                    <CVoiceLine id="ParentVoiceLine">
+                      <?token id="heroid" type="CHeroLink" value="Abathur"?>
+                    </CVoiceLine>
+                    """,
+                    layeredDataStorage)
+            },
+            {
+                "ChildVoiceLine",
+                XmlReaderHelper.GetStormXmlElement(
+                    """
+                    <CVoiceLine id="ChildVoiceLine" parent="ParentVoiceLine">
+                      <?token id="heroid" type="CHeroLink" value="Alarak"?>
+                    </CVoiceLine>
+                    """,
+                    layeredDataStorage)
+            },
+        };
+        dataStorage.ElementCache.StormXmlElementsByIdByCatalog.Dictionary.Add("VoiceLine", newStormXmlElementById.GetAlternateLookup<ReadOnlySpan<char>>());
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildVoiceLine", "VoiceLine");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Members["Hero"].Value.GetString().Should().Be("Alarak");
+        result.Members["Name"].Value.GetString().Should().Be("VoiceLine/Name/ParentVoiceLine/Alarak");
+    }
+
+    [TestMethod]
     public void GetMerged_ChildMergedIntoParent_DoesNotModifyStoredParent()
     {
         // arrange
@@ -740,6 +881,21 @@ public class StormXmlElementMergerTests
         result.Members["AbilClass"].Value.RawValue.Should().Be("CAbilUnknown");
         result.Members["WhichUnit"].ByMember["Value"].Value.RawValue.Should().Be("Target");
         result.Members["ResultFailed"].Value.RawValue.Should().Be("Error");
+    }
+
+    // the CButton default element (Tooltip Button/Tooltip/##id##) and SummonMount, which is not a default element, as in the game data, then the given buttons, in the base layer
+    private static LayeredDataStorage CreateSummonMountButtonsStorage(params string[] buttonXmls)
+    {
+        LayeredDataStorage layeredDataStorage = new();
+        AddClassDefault(layeredDataStorage, "Button", """<CButton default="1"><Tooltip value="Button/Tooltip/##id##" /></CButton>""");
+
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
+        dataStorage.AddElementWithId(XmlReaderHelper.GetStormXmlElement("""<CButton id="SummonMount" />"""), "Button");
+
+        foreach (string buttonXml in buttonXmls)
+            dataStorage.AddElementWithId(XmlReaderHelper.GetStormXmlElement(buttonXml), "Button");
+
+        return layeredDataStorage;
     }
 
     // the validator classes and their default elements, as in core.stormmod's validatordata.xml

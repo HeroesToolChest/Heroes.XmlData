@@ -157,6 +157,11 @@ public class StormXmlElement
 
         string? previousParent = Parent;
 
+        // a non-default element is where ##id## is filled in, so the values a child inherits from it keep its id (e.g. Button/Tooltip/SummonMount
+        // from <CButton default="1"> for a child of SummonMount), and only the child's own values use the child's id
+        if (isChild && HasId && !IsDefault)
+            _stormXmlMembers.FixIdTokens(Id);
+
         _stormXmlMembers.Merge(other._stormXmlMembers);
         _stormFiles.AddRange(other._stormFiles);
 

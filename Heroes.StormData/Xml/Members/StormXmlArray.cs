@@ -374,7 +374,7 @@ public sealed class StormXmlArray
             return;
 
         if (other.Value.HasValue)
-            Value = new StormXmlValue(other.Value.RawValue, rootMember);
+            Value = other.Value.WithRootMember(rootMember);
 
         if (other._stormXmlMembers.Count > 0)
             MergeMembers(other, rootMember);
@@ -388,7 +388,7 @@ public sealed class StormXmlArray
         StormXmlArray clone = new(IsArray, _stormXmlMembers.Count);
 
         if (Value.HasValue)
-            clone.Value = new StormXmlValue(Value.RawValue, rootMember);
+            clone.Value = Value.WithRootMember(rootMember);
 
         if (_indexByMemberName is not null)
             clone._indexByMemberName = new Dictionary<string, int>(_indexByMemberName, StringComparer.Ordinal);
@@ -403,6 +403,16 @@ public sealed class StormXmlArray
             clone._stormXmlMembers.Add(stormXmlMember?.Clone(rootMember));
 
         return clone;
+    }
+
+    // fixes ##id## to the id of the non-default element a child inherits the values through
+    internal void FixIdTokens(string id)
+    {
+        if (Value.HasValue)
+            Value = Value.WithFixedId(id);
+
+        foreach (StormXmlMember? stormXmlMember in _stormXmlMembers)
+            stormXmlMember?.FixIdTokens(id);
     }
 
     private void MergeMembers(StormXmlArray other, StormXmlMember rootMember)

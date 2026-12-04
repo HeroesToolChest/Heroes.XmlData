@@ -574,6 +574,117 @@ public sealed class StormXmlElementTests
     }
 
     [TestMethod]
+    public void MergeChild_DefaultChainThenTwoNonDefaultElements_IdTokenUsesFirstNonDefaultId()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CButton default="1">
+              <Tooltip value="Button/Tooltip/##id##" />
+            </CButton>
+            """);
+
+        StormXmlElement[] children =
+        [
+            XmlReaderHelper.GetStormXmlElement("""<CButton default="1" id="StormButtonParent" />"""),
+            XmlReaderHelper.GetStormXmlElement("""<CButton default="1" id="StormButtonParentTrait" parent="StormButtonParent" />"""),
+            XmlReaderHelper.GetStormXmlElement("""<CButton id="MuradinSecondWind" parent="StormButtonParentTrait" />"""),
+            XmlReaderHelper.GetStormXmlElement("""<CButton id="MuradinSecondWindActivateable" parent="MuradinSecondWind" />"""),
+        ];
+
+        // act - each element is the child of the one before it
+        foreach (StormXmlElement child in children)
+            element.MergeChild(child);
+
+        // assert
+        element.Id.Should().Be("MuradinSecondWindActivateable");
+        element.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/MuradinSecondWind");
+        element.Members["Tooltip"].Value.RawValue.Should().Be("Button/Tooltip/##id##");
+    }
+
+    [TestMethod]
+    public void MergeChild_DefaultChildOfNonDefaultElement_IdTokenUsesNonDefaultId()
+    {
+        // arrange - the value is already set up in MuradinSecondWind, so a default child of it does not change it
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CButton default="1">
+              <Tooltip value="Button/Tooltip/##id##" />
+            </CButton>
+            """);
+
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CButton id="MuradinSecondWind" />"""));
+
+        // act
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CButton default="1" id="MuradinSecondWindActivateable" parent="MuradinSecondWind" />"""));
+
+        // assert
+        element.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/MuradinSecondWind");
+    }
+
+    [TestMethod]
+    public void MergeChild_NonDefaultParentWithNestedIdToken_NestedValueUsesParentId()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CWeapon default="1">
+              <Cost>
+                <Cooldown Link="Weapon/##id##" />
+              </Cost>
+            </CWeapon>
+            """);
+
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CWeaponLegacy id="ParentWeapon" />"""));
+
+        // act
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CWeaponLegacy id="ChildWeapon" parent="ParentWeapon" />"""));
+
+        // assert
+        element.Members["Cost"].ByMember["Cooldown"].ByMember["Link"].Value.GetString().Should().Be("Weapon/ParentWeapon");
+    }
+
+    [TestMethod]
+    public void MergeChild_ChildOfNonDefaultParentIsCloned_CloneKeepsParentId()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CButton default="1">
+              <Tooltip value="Button/Tooltip/##id##" />
+            </CButton>
+            """);
+
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CButton id="SummonMount" />"""));
+        element.MergeChild(XmlReaderHelper.GetStormXmlElement("""<CButton id="AmazonWarTravelerSummonMount" parent="SummonMount" />"""));
+
+        // act
+        StormXmlElement clone = element.Clone();
+
+        // assert
+        clone.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/SummonMount");
+    }
+
+    [TestMethod]
+    public void Merge_LaterDefinitionOfNonDefaultElement_IdTokenUsesItsId()
+    {
+        // arrange - a later definition of the same element (not a child) does not fix ##id##
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CButton id="SummonMount">
+              <Tooltip value="Button/Tooltip/##id##" />
+            </CButton>
+            """);
+
+        // act
+        element.Merge(XmlReaderHelper.GetStormXmlElement("""<CButton id="SummonMount"><Name value="Button/Name/##id##" /></CButton>"""));
+
+        // assert
+        element.Members["Tooltip"].Value.GetString().Should().Be("Button/Tooltip/SummonMount");
+        element.Members["Name"].Value.GetString().Should().Be("Button/Name/SummonMount");
+    }
+
+    [TestMethod]
     public void Merge_ElementWithTheSameValueForIdAndParent_MembersAreMerged()
     {
         // arrange

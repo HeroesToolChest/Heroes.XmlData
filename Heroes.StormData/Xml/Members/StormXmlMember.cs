@@ -219,7 +219,7 @@ public sealed class StormXmlMember
         rootMember ??= this;
 
         if (other.Value.HasValue)
-            Value = new StormXmlValue(other.Value.RawValue, rootMember);
+            Value = other.Value.WithRootMember(rootMember);
 
         Name = other.Name;
 
@@ -257,12 +257,29 @@ public sealed class StormXmlMember
             clone._membersByName.Dictionary[name] = stormXmlArray.Clone(rootMember);
 
         if (Value.HasValue)
-            clone.Value = new StormXmlValue(Value.RawValue, rootMember);
+            clone.Value = Value.WithRootMember(rootMember);
 
         if (_tokens is not null)
             clone._tokens = new Dictionary<string, StormXmlToken>(_tokens, StringComparer.Ordinal);
 
         return clone;
+    }
+
+    /// <summary>
+    /// Fixes <c>##id##</c> in every value of this member and its members to <paramref name="id"/>, except in the values already fixed to an earlier element's id.
+    /// <para>
+    /// This is called on a non-default element before a child is merged into it, so the values the child inherits keep the <c>id</c> of the element they were set up in,
+    /// while the child's own values use the child's <c>id</c>.
+    /// </para>
+    /// </summary>
+    /// <param name="id">The <c>id</c> of the non-default element.</param>
+    internal void FixIdTokens(string id)
+    {
+        if (Value.HasValue)
+            Value = Value.WithFixedId(id);
+
+        foreach (StormXmlArray stormXmlArray in _membersByName.Dictionary.Values)
+            stormXmlArray.FixIdTokens(id);
     }
 
     /// <summary>
