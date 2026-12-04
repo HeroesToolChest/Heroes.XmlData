@@ -486,7 +486,7 @@ public sealed class StormXmlElementTests
     }
 
     [TestMethod]
-    public void Merge_CostElmeent_MergedAsNonIndexed()
+    public void Merge_CostElement_MergedAsNonIndexed()
     {
         // arrange
         StormXmlElement baseElement = XmlReaderHelper.GetStormXmlElement(
@@ -525,9 +525,13 @@ public sealed class StormXmlElementTests
         baseElement.MergeChild(element4);
 
         // assert
+        baseElement.Id.Should().Be("TracerHeroWeapon");
         baseElement.ElementType.Should().Be(StormXmlElementType.Class);
         baseElement.ElementName.Should().Be("WeaponLegacy");
+        baseElement.ElementNameWithDeclaration.Should().Be("CWeaponLegacy");
         baseElement.Parent.Should().Be("StormHeroFastWeapon");
+        baseElement.IsDefault.Should().BeFalse();
+        baseElement.Members["Cost"].IsArray.Should().BeFalse();
         baseElement.Members["Cost"].ByMember["Vital"].ByIndex["Energy"].Value.Should().Be("2");
         baseElement.Members["Cost"].Value.GetString().Should().BeEmpty();
         baseElement.Members["Cost"].ByMember["Cooldown"].ByMember["Link"].Value.RawValue.Should().Be("Weapon/##id##");

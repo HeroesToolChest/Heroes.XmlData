@@ -711,6 +711,42 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    public void Parse_HasMultipleTooltipAppenders_ShouldReturnTooltipAppendersAsArrayItems()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CButton id="SamuroAdvancingStrikes" parent="StormButtonParent">
+              <TooltipAppender Validator="SamuroHasDeflectionTalent" Face="SamuroDeflectionTalent" />
+              <TooltipAppender Validator="SamuroHasPressTheAttack" Face="SamuroPressTheAttack" />
+              <TooltipAppender Validator="SamuroHasBlademastersPursuit" Face="SamuroBlademastersPursuitTalent" />
+              <Icon value="Assets\Textures\storm_ui_icon_samuro_flowingstrikes.dds" />
+              <HotkeyAlias value="SamuroMirrorImage" />
+              <TooltipCooldownOverrideText value="SamuroImageTransmission" />
+            </CButton>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray tooltipAppender = result[0].Members["TooltipAppender"];
+
+        tooltipAppender.IsArray.Should().BeTrue();
+        tooltipAppender.GetIndexes().Should().Equal("0", "1", "2");
+
+        tooltipAppender.ByIndex[0]["Face"].Value.GetString().Should().Be("SamuroDeflectionTalent");
+        tooltipAppender.ByIndex[1]["Face"].Value.GetString().Should().Be("SamuroPressTheAttack");
+        tooltipAppender.ByIndex[2]["Face"].Value.GetString().Should().Be("SamuroBlademastersPursuitTalent");
+
+        tooltipAppender.ByIndex[0]["Validator"].Value.GetString().Should().Be("SamuroHasDeflectionTalent");
+        tooltipAppender.ByIndex[1]["Validator"].Value.GetString().Should().Be("SamuroHasPressTheAttack");
+        tooltipAppender.ByIndex[2]["Validator"].Value.GetString().Should().Be("SamuroHasBlademastersPursuit");
+    }
+
+    [TestMethod]
     public void Parse_HasProcessingInstructions_ShouldReturnValues()
     {
         // arrange
@@ -840,7 +876,41 @@ public sealed class StormXmlFileParserTests
         element.MergeChild(result[1]);
 
         // assert
-        element.Members["CardLayouts"].ByIndex["0"]["LayoutButtons"].GetIndexes().Should().HaveCount(16);
+        StormXmlArray layoutButtons = element.Members["CardLayouts"].ByIndex["0"]["LayoutButtons"];
+
+        layoutButtons.GetIndexes().Should().HaveCount(16);
+
+        // index 0 is untouched from the parent
+        layoutButtons.ByIndex[0]["Face"].Value.RawValue.Should().Be("LockedHeroicAbility");
+        layoutButtons.ByIndex[0]["Type"].Value.RawValue.Should().Be("Passive");
+        layoutButtons.ByIndex[0]["Requirements"].Value.RawValue.Should().Be("UltimateNotUnlocked");
+        layoutButtons.ByIndex[0]["Slot"].Value.RawValue.Should().Be("Heroic");
+
+        // indexes 1-15 are overridden by the merging element
+        layoutButtons.ByIndex[1]["Face"].Value.RawValue.Should().Be("Dance");
+        layoutButtons.ByIndex[1]["AbilCmd"].Value.RawValue.Should().Be("stop,Dance");
+        layoutButtons.ByIndex[1]["Slot"].Value.RawValue.Should().Be("Dance");
+        layoutButtons.ByIndex[4]["Face"].Value.RawValue.Should().Be("GallTwistingNetherActivated");
+        layoutButtons.ByIndex[4]["AbilCmd"].Value.RawValue.Should().Be("GallTwistingNetherActivated,Execute");
+        layoutButtons.ByIndex[4]["Slot"].Value.RawValue.Should().Be("Heroic");
+        layoutButtons.ByIndex[8]["Face"].Value.RawValue.Should().Be("GallShadowflame");
+        layoutButtons.ByIndex[8]["AbilCmd"].Value.RawValue.Should().Be("GallShadowflame,Execute");
+        layoutButtons.ByIndex[8]["Slot"].Value.RawValue.Should().Be("Ability1");
+        layoutButtons.ByIndex[14]["Face"].Value.RawValue.Should().Be("GallOgreRagePassive");
+        layoutButtons.ByIndex[14]["Type"].Value.RawValue.Should().Be("Passive");
+        layoutButtons.ByIndex[14]["AbilCmd"].Value.RawValue.Should().BeEmpty();
+        layoutButtons.ByIndex[14]["Slot"].Value.RawValue.Should().Be("Trait");
+        layoutButtons.ByIndex[15]["Face"].Value.RawValue.Should().Be("GallShadowboltVolley");
+        layoutButtons.ByIndex[15]["Type"].Value.RawValue.Should().Be("AbilCmd");
+        layoutButtons.ByIndex[15]["AbilCmd"].Value.RawValue.Should().Be("GallShadowboltVolley,Execute");
+        layoutButtons.ByIndex[15]["Slot"].Value.RawValue.Should().Be("Heroic");
+
+        // indexes 16-22 are removed
+        for (int i = 0; i <= 15; i++)
+            layoutButtons.ContainsIndex(i).Should().BeTrue($"index {i} should still exist");
+
+        for (int i = 16; i <= 22; i++)
+            layoutButtons.ContainsIndex(i).Should().BeFalse($"index {i} should have been removed");
     }
 
     [TestMethod]
