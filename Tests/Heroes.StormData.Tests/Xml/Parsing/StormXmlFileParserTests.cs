@@ -599,6 +599,118 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    public void Parse_CEmoticonImage_ShouldReturnValues()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CEmoticon id="greymane_rofl">
+              <Image Index="5" Width="29" TextureSheet="storm_emoji_greymane_sheet" />
+              <Expression value="Rofl"/>
+            </CEmoticon>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlElement element = result[0];
+        StormXmlArray image = element.Members["Image"];
+
+        element.Members["Expression"].Value.RawValue.Should().Be("Rofl");
+        image.IsArray.Should().BeFalse();
+        image.ByMember["Index"].Value.RawValue.Should().Be("5");
+        image.ByMember["Width"].Value.RawValue.Should().Be("29");
+        image.ByMember["TextureSheet"].Value.RawValue.Should().Be("storm_emoji_greymane_sheet");
+    }
+
+    [TestMethod]
+    [DataRow("Index")]
+    [DataRow("index")]
+    public void Parse_CTypeDescriptionRewardIcon_ShouldReturnIndexAsValue(string indexAttributeName)
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            $"""
+            <CTypeDescription id="RewardPortrait">
+              <RewardIcon {indexAttributeName}="3" TextureSheet="ui_heroes_portraits_sheet" />
+            </CTypeDescription>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray rewardIcon = result[0].Members["RewardIcon"];
+
+        rewardIcon.IsArray.Should().BeFalse();
+        rewardIcon.ByMember[indexAttributeName].Value.RawValue.Should().Be("3");
+        rewardIcon.ByMember["TextureSheet"].Value.RawValue.Should().Be("ui_heroes_portraits_sheet");
+    }
+
+    [TestMethod]
+    public void Parse_ImageWithIndexOutsideCEmoticon_ShouldReturnArray()
+    {
+        // arrange - only Image elements in CEmoticon elements have an index attribute that is a value
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CActorModel id="TestActor">
+              <Image index="1" Width="29" />
+            </CActorModel>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray image = result[0].Members["Image"];
+
+        image.IsArray.Should().BeTrue();
+        image.ByIndex[1]["Width"].Value.RawValue.Should().Be("29");
+    }
+
+    [TestMethod]
+    public void Parse_ArrayIndexDoesNotStartAtZero_ShouldReturnValuesAtTheirIndexes()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="HeroAbathur">
+              <CardLayouts index="0">
+                <LayoutButtons index="1" Face="Attack" Type="AbilCmd" AbilCmd="attack,Execute" Slot="Attack" />
+                <LayoutButtons index="2" Face="AcquireMove" Type="AbilCmd" AbilCmd="move,AcquireMove" Slot="Attack" />
+                <LayoutButtons Face="AbathurSymbiote" Type="AbilCmd" AbilCmd="AbathurSymbiote,Execute" Slot="Ability1" />
+                <LayoutButtons Face="AbathurToxicNest" Type="AbilCmd" AbilCmd="AbathurToxicNest,Execute" Slot="Ability2" />
+                <LayoutButtons Face="AbathurDeepTunnel" Type="AbilCmd" AbilCmd="AbathurDeepTunnel,Execute" Slot="Mount" />
+              </CardLayouts>
+            </CUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray layoutButtons = result[0].Members["CardLayouts"].ByIndex["0"]["LayoutButtons"];
+
+        // index 0 is not in the XML, so it is an empty placeholder
+        layoutButtons.GetIndexes().Should().Equal("0", "1", "2", "3", "4", "5");
+        layoutButtons.ByIndex[0].Count.Should().Be(0);
+        layoutButtons.ByIndex[1]["Face"].Value.GetString().Should().Be("Attack");
+        layoutButtons.ByIndex[2]["Face"].Value.GetString().Should().Be("AcquireMove");
+        layoutButtons.ByIndex[3]["Face"].Value.GetString().Should().Be("AbathurSymbiote");
+        layoutButtons.ByIndex[4]["Face"].Value.GetString().Should().Be("AbathurToxicNest");
+        layoutButtons.ByIndex[5]["Face"].Value.GetString().Should().Be("AbathurDeepTunnel");
+    }
+
+    [TestMethod]
     public void Parse_HasProcessingInstructions_ShouldReturnValues()
     {
         // arrange

@@ -162,6 +162,11 @@ internal sealed class StormXmlFileParser
         return StormXmlConstants.ElementArraysByRootElementType.TryGetValue(elementName, out string? rootElementType) && rootElementType.Equals(rootElementName, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsNonIndexElementForRootElementType(string elementName, string rootElementName)
+    {
+        return StormXmlConstants.NonIndexElementsByRootElementType.TryGetValue(elementName, out string? rootElementType) && rootElementType.Equals(rootElementName, StringComparison.OrdinalIgnoreCase);
+    }
+
     private StormXmlMember ParseElement(XmlReader reader, StormXmlMember? rootMember = null, bool resolveValues = true, StormXmlRawElement? rawElement = null, string? parentElementName = null)
     {
         string elementName = reader.LocalName;
@@ -172,6 +177,9 @@ internal sealed class StormXmlFileParser
 
         if (elementName.EndsWith("array", StringComparison.OrdinalIgnoreCase) || StormXmlConstants.ElementArrays.Contains(elementName) || IsElementArrayForRootElementType(elementName, rootMember.Name))
             isArray = true;
+
+        // its index attribute is a value, so it does not make the element an array item
+        bool isNonIndexElement = IsNonIndexElementForRootElementType(elementName, rootMember.Name);
 
         // for self-closing tags like <Element ... />
         bool isEmptyElement = reader.IsEmptyElement;
@@ -196,7 +204,7 @@ internal sealed class StormXmlFileParser
 
                 if (name.Equals(StormXmlConstants.IdAttributeName, StringComparison.Ordinal))
                     isIdAttribute = true;
-                else if (!isArray && name.Equals(StormXmlConstants.IndexAttributeName, StringComparison.OrdinalIgnoreCase))
+                else if (!isArray && !isNonIndexElement && name.Equals(StormXmlConstants.IndexAttributeName, StringComparison.OrdinalIgnoreCase))
                     isArray = true;
 
                 if (!resolveValues || isIdAttribute)
@@ -227,8 +235,11 @@ internal sealed class StormXmlFileParser
         {
             if (reader.NodeType == XmlNodeType.Element)
             {
-                // Peek the child's index attribute without moving the reader
+                // Peek the child's index attribute without moving the reader. The index attribute of a non-index element is a value
                 string? indexValue = reader.GetAttribute(StormXmlConstants.IndexAttributeName);
+
+                if (indexValue is not null && IsNonIndexElementForRootElementType(reader.LocalName, rootMember.Name))
+                    indexValue = null;
 
                 stormXmlMember.Add(ParseElement(reader, rootMember, resolveValues, rawElement, elementName), indexValue, rootMember);
             }

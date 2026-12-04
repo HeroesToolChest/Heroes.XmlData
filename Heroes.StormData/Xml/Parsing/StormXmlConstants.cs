@@ -81,6 +81,15 @@ internal sealed class StormXmlConstants
     }
     .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    // elements whose index attribute is a value rather than an array index, only inside a specific root element type,
+    // e.g. <Image Index="5" Width="29" /> in CEmoticon elements is a single element, not item 5 of an array
+    public static readonly FrozenDictionary<string, string> NonIndexElementsByRootElementType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Image", "CEmoticon" },
+        { "RewardIcon", "CTypeDescription" },
+    }
+    .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     // the fields that are an ability link (or an ability command, which starts with the ability link) in every element
     public static readonly FrozenSet<string> AbilLinkFieldNames = new HashSet<string>(StringComparer.Ordinal)
     {
