@@ -525,6 +525,80 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    public void Parse_CUserInstances_ShouldReturnValues()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUser id="EndOfMatchGeneralAward">
+              <Instances Id="Generic Instance"/>
+              <Instances Id="Experienced">
+                <Fixed Fixed="12335">
+                  <Field Id="Base"/>
+                </Fixed>
+                <GameLink GameLink="EndOfMatchAwardMostXPContributionBoolean">
+                  <Field Id="Score Value Boolean"/>
+                </GameLink>
+                <String String="01">
+                  <Field Id="Award Badge Index"/>
+                </String>
+                <String String="true">
+                  <Field Id="Present as Ratio"/>
+                </String>
+                <Text Text="UserData/EndOfMatchGeneralAward/Experienced_Award Name">
+                  <Field Id="Award Name"/>
+                </Text>
+                <Text Text="UserData/EndOfMatchGeneralAward/Experienced_Description">
+                  <Field Id="Description"/>
+                </Text>
+                <Text Text="UserData/EndOfMatchGeneralAward/Experienced_Tooltip Text">
+                  <Field Id="Tooltip Text"/>
+                </Text>
+              </Instances>
+              <Instances Id="Master of the Curse">
+                <Fixed Fixed="1498">
+                  <Field Id="Base"/>
+                </Fixed>
+                <GameLink GameLink="EndOfMatchAwardMostCurseDamageDoneBoolean">
+                  <Field Id="Score Value Boolean"/>
+                </GameLink>
+                <String String="16">
+                  <Field Id="Award Badge Index"/>
+                </String>
+                <String String="true">
+                  <Field Id="Present as Ratio"/>
+                </String>
+                <Text Text="UserData/EndOfMatchMapSpecificAward/Master of the Curse_Award Name">
+                  <Field Id="Award Name"/>
+                </Text>
+                <Text Text="UserData/EndOfMatchMapSpecificAward/Master of the Curse_Description">
+                  <Field Id="Description"/>
+                </Text>
+                <Text Text="UserData/EndOfMatchMapSpecificAward/Master of the Curse_Tooltip Text">
+                  <Field Id="Tooltip Text"/>
+                </Text>
+              </Instances>
+            </CUser>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlElement element = result[0];
+        element.ElementName.Should().Be("User");
+        element.Id.Should().Be("EndOfMatchGeneralAward");
+
+        StormXmlMember instance = element.Members["Instances"].ByIndex["1"];
+
+        instance["String"].ByIndex["0"]["String"].Value.RawValue.Should().Be("01");
+        instance["Text"].ByIndex["0"]["Text"].Value.RawValue.Should().Be("UserData/EndOfMatchGeneralAward/Experienced_Award Name");
+        instance["Text"].ByIndex["0"]["Field"].ByMember["Id"].Value.RawValue.Should().Be("Award Name");
+    }
+
+    [TestMethod]
     public void Parse_HasProcessingInstructions_ShouldReturnValues()
     {
         // arrange
