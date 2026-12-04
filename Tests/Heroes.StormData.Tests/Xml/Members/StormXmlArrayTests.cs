@@ -1791,8 +1791,12 @@ public class StormXmlArrayTests
         // arrange
         StormXmlMember member = CreateParentWithItems(3);
 
-        // other has a gap at index 1 from its own merge, but no removed index of its own
-        StormXmlMember other = CreateParentWithItems(3, "Other");
+        // other has a gap at index 1 from its own merge, but no removed index of its own. Its items have an index, so they are merged by position
+        StormXmlMember other = new("Parent");
+
+        for (int i = 0; i < 3; i++)
+            other.Add(CreateArrayMember("Item", ("X", $"Other{i}")), i.ToString(CultureInfo.InvariantCulture));
+
         StormXmlMember removing = new("Parent");
         removing.Add(CreateRemovedMember("Item"), "1");
         other.Merge(removing);
@@ -1828,6 +1832,244 @@ public class StormXmlArrayTests
 
         items.GetIndexes().Should().Equal("0", "1");
         items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("changed");
+    }
+
+    [TestMethod]
+    public void Merge_OtherHasItemsWithNoIndex_AddsThemAfterExistingItems()
+    {
+        // arrange
+        StormXmlMember member = CreateParentWithItems(2);
+        StormXmlMember existingFirst = member["Item"].ByIndex[0];
+
+        StormXmlMember other = CreateParentWithItems(2, "Other");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1", "2", "3");
+        items.ByIndex[0].Should().BeSameAs(existingFirst);
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("0");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("1");
+        items.ByIndex[2].GetMember("X").Value.RawValue.Should().Be("Other0");
+        items.ByIndex[3].GetMember("X").Value.RawValue.Should().Be("Other1");
+    }
+
+    [TestMethod]
+    public void Merge_OtherItemWithNoIndexHasDifferentAttributes_DoesNotCombineWithExistingItem()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Item", ("Validator", "V1"), ("Value", "HeroDamage")));
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Item", ("Value", "MinionDamage")));
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1");
+        items.ByIndex[0].GetMember("Value").Value.RawValue.Should().Be("HeroDamage");
+        items.ByIndex[1].GetMember("Value").Value.RawValue.Should().Be("MinionDamage");
+        items.ByIndex[1].ContainsMember("Validator").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Merge_OtherItemWithNoIndex_IsCopiedNotShared()
+    {
+        // arrange
+        StormXmlMember member = CreateParentWithItems(1);
+
+        StormXmlMember otherItem = CreateArrayMember("Item", ("X", "Other"));
+        StormXmlMember other = new("Parent");
+        other.Add(otherItem);
+
+        // act
+        member.Merge(other);
+
+        // assert
+        member["Item"].ByIndex[1].Should().NotBeSameAs(otherItem);
+        member["Item"].ByIndex[1].GetMember("X").Value.RawValue.Should().Be("Other");
+    }
+
+    [TestMethod]
+    public void Merge_OtherHasIndexedItemThenItemWithNoIndex_MergesIndexedItemAndAddsTheOtherAfterExistingItems()
+    {
+        // arrange
+        StormXmlMember member = CreateParentWithItems(3);
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Item", ("X", "changed")), "0");
+        other.Add(CreateArrayMember("Item", ("X", "added")));
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1", "2", "3");
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("changed");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("1");
+        items.ByIndex[2].GetMember("X").Value.RawValue.Should().Be("2");
+        items.ByIndex[3].GetMember("X").Value.RawValue.Should().Be("added");
+    }
+
+    [TestMethod]
+    public void Merge_OtherHasNamedIndexThenItemWithNoIndex_AddsItemAfterExistingItems()
+    {
+        // arrange
+        StormXmlMember member = new("Parent");
+        member.Add(CreateArrayMember("Item", ("X", "A")), "A");
+        member.Add(CreateArrayMember("Item", ("X", "B")), "B");
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Item", ("Y", "C")), "C");
+        other.Add(CreateArrayMember("Item", ("Y", "added")));
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("A", "B", "C", "3");
+        items.ByIndex["B"].ContainsMember("Y").Should().BeFalse();
+        items.ByIndex["C"].GetMember("Y").Value.RawValue.Should().Be("C");
+        items.ByIndex[3].GetMember("Y").Value.RawValue.Should().Be("added");
+    }
+
+    [TestMethod]
+    public void Merge_ItemsWithNoIndexMergedFromAnEarlierMerge_AreStillAddedAfterExistingItems()
+    {
+        // arrange - two definitions with items with no index are merged first (such as the same id in one data storage layer)
+        StormXmlMember first = CreateParentWithItems(1, "First");
+        StormXmlMember second = CreateParentWithItems(1, "Second");
+        first.Merge(second);
+
+        StormXmlMember member = CreateParentWithItems(2);
+
+        // act
+        member.Merge(first);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1", "2", "3");
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("0");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("1");
+        items.ByIndex[2].GetMember("X").Value.RawValue.Should().Be("First0");
+        items.ByIndex[3].GetMember("X").Value.RawValue.Should().Be("Second0");
+    }
+
+    [TestMethod]
+    public void Merge_ItemWithNoIndexMergedIntoByIndexInAnEarlierMerge_IsStillAddedAfterExistingItems()
+    {
+        // arrange - other's item at index 0 has no index, but a later definition merged into it by index
+        StormXmlMember other = CreateParentWithItems(1, "Other");
+        StormXmlMember indexed = new("Parent");
+        indexed.Add(CreateArrayMember("Item", ("Y", "indexed")), "0");
+        other.Merge(indexed);
+
+        StormXmlMember member = CreateParentWithItems(1);
+
+        // act
+        member.Merge(other);
+
+        // assert - the item still has no index of its own, so it is added
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1");
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("0");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("Other0");
+        items.ByIndex[1].GetMember("Y").Value.RawValue.Should().Be("indexed");
+    }
+
+    [TestMethod]
+    public void Merge_ItemWithNoIndexReplacedByIndexInSameDefinition_IsMergedByPosition()
+    {
+        // arrange - the indexed item replaces the item with no index at the same position of the definition
+        StormXmlMember member = CreateParentWithItems(2);
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Item", ("X", "noIndex")));
+        other.Add(CreateArrayMember("Item", ("X", "indexed")), "0");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1");
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("indexed");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("1");
+    }
+
+    [TestMethod]
+    public void Merge_OtherHasItemWithNoIndexAndRemovedIndex_AddsItemThenRemovesIndex()
+    {
+        // arrange
+        StormXmlMember member = CreateParentWithItems(2);
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateArrayMember("Item", ("X", "added")));
+        other.Add(CreateRemovedMember("Item"), "0");
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("1", "2");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("1");
+        items.ByIndex[2].GetMember("X").Value.RawValue.Should().Be("added");
+    }
+
+    [TestMethod]
+    public void Merge_SingleMemberWithNoIndex_MergesIntoExistingMember()
+    {
+        // arrange
+        StormXmlMember existing = CreateMember("Cost", ("A", "1"));
+        StormXmlMember member = new("Parent");
+        member.Add(existing);
+
+        StormXmlMember other = new("Parent");
+        other.Add(CreateMember("Cost", ("B", "2")));
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray cost = member["Cost"];
+
+        cost.IsArray.Should().BeFalse();
+        cost.ByMember["A"].Value.RawValue.Should().Be("1");
+        cost.ByMember["B"].Value.RawValue.Should().Be("2");
+    }
+
+    [TestMethod]
+    public void Clone_ItemsWithNoIndex_AreStillAddedAfterExistingItemsWhenMerged()
+    {
+        // arrange
+        StormXmlMember other = CreateParentWithItems(1, "Other").Clone();
+        StormXmlMember member = CreateParentWithItems(1);
+
+        // act
+        member.Merge(other);
+
+        // assert
+        StormXmlArray items = member["Item"];
+
+        items.GetIndexes().Should().Equal("0", "1");
+        items.ByIndex[0].GetMember("X").Value.RawValue.Should().Be("0");
+        items.ByIndex[1].GetMember("X").Value.RawValue.Should().Be("Other0");
     }
 
     [TestMethod]

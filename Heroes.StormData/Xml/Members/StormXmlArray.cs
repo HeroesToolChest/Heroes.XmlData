@@ -16,6 +16,10 @@ public sealed class StormXmlArray
     // this array is merged into, so they are not members of this array. Created on the first one, as almost every array has none
     private List<string>? _removedIndexes;
 
+    // the positions of the array items that had no index attribute. When this array is merged into an earlier definition, these items are
+    // added after its items rather than merged into the item at the same position. Created on the first one, as only an array has them
+    private HashSet<int>? _unindexedPositions;
+
     internal StormXmlArray(bool isArray)
         : this(isArray, 0)
     {
@@ -318,6 +322,8 @@ public sealed class StormXmlArray
             singleMember.Merge(member, rootMember);
         else if (!IsArray && _stormXmlMembers.Count > 0)
             _stormXmlMembers[0] = member;
+        else if (IsArray)
+            AppendMember(member);
         else
             _stormXmlMembers.Add(member);
     }
@@ -330,9 +336,16 @@ public sealed class StormXmlArray
         }
 
         if (_stormXmlMembers.Count == index)
+        {
             _stormXmlMembers.Add(member);
+        }
         else
+        {
             _stormXmlMembers[index] = member;
+
+            // the item is replaced by one set by its index
+            _unindexedPositions?.Remove(index);
+        }
     }
 
     internal void SetMemberByNamedIndex(string name, StormXmlMember member)
@@ -383,6 +396,9 @@ public sealed class StormXmlArray
         if (_removedIndexes is not null)
             clone._removedIndexes = [.. _removedIndexes];
 
+        if (_unindexedPositions is not null)
+            clone._unindexedPositions = [.. _unindexedPositions];
+
         foreach (StormXmlMember? stormXmlMember in _stormXmlMembers)
             clone._stormXmlMembers.Add(stormXmlMember?.Clone(rootMember));
 
@@ -415,9 +431,18 @@ public sealed class StormXmlArray
 
             if (namedIndexesByPosition is not null && namedIndexesByPosition.TryGetValue(i, out string? namedIndex))
                 MergeMemberByNamedIndex(namedIndex, otherMember, rootMember);
+            else if (IsArray && other._unindexedPositions is not null && other._unindexedPositions.Contains(i))
+                AppendMember(otherMember.Clone(rootMember)); // an item with no index is added after the earlier items, not merged into the one at its position
             else
                 MergeMemberByIndex(i, otherMember, rootMember);
         }
+    }
+
+    // stays an item with no index, so it is also added after the items of the definitions this array is merged into later
+    private void AppendMember(StormXmlMember member)
+    {
+        (_unindexedPositions ??= []).Add(_stormXmlMembers.Count);
+        _stormXmlMembers.Add(member);
     }
 
     // a removed item leaves a gap (a null), so the items after it keep their indexes
@@ -428,7 +453,10 @@ public sealed class StormXmlArray
             if (int.TryParse(removedIndex, out int numericalIndex))
             {
                 if (numericalIndex >= 0 && numericalIndex < _stormXmlMembers.Count)
+                {
                     _stormXmlMembers[numericalIndex] = null;
+                    _unindexedPositions?.Remove(numericalIndex);
+                }
             }
             else if (_indexByMemberName is not null && _indexByMemberName.Remove(removedIndex, out int position))
             {

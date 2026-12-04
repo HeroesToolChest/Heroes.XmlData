@@ -539,6 +539,41 @@ public sealed class StormXmlElementTests
     }
 
     [TestMethod]
+    public void MergeChild_ChildHasArrayItemsWithNoIndex_ItemsAreAddedAfterParentItems()
+    {
+        // arrange
+        StormXmlElement parentElement = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CEffectDamage default="1" id="StormDamage">
+              <AmountScoreArray Validator="IsHero" Value="HeroDamage" />
+              <AmountScoreArray Validator="TargetMinion" Value="MinionDamage" />
+            </CEffectDamage>
+            """);
+
+        StormXmlElement childElement = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CEffectDamage id="ChildDamage" parent="StormDamage">
+              <AmountScoreArray index="1" Value="SiegeDamage" />
+              <AmountScoreArray Value="SummonDamage" />
+            </CEffectDamage>
+            """);
+
+        // act
+        parentElement.MergeChild(childElement);
+
+        // assert
+        StormXmlArray amountScoreArray = parentElement.Members["AmountScoreArray"];
+
+        amountScoreArray.GetIndexes().Should().Equal("0", "1", "2");
+        amountScoreArray.ByIndex[0]["Validator"].Value.RawValue.Should().Be("IsHero");
+        amountScoreArray.ByIndex[0]["Value"].Value.RawValue.Should().Be("HeroDamage");
+        amountScoreArray.ByIndex[1]["Validator"].Value.RawValue.Should().Be("TargetMinion");
+        amountScoreArray.ByIndex[1]["Value"].Value.RawValue.Should().Be("SiegeDamage");
+        amountScoreArray.ByIndex[2].ContainsMember("Validator").Should().BeFalse();
+        amountScoreArray.ByIndex[2]["Value"].Value.RawValue.Should().Be("SummonDamage");
+    }
+
+    [TestMethod]
     public void Merge_ElementWithTheSameValueForIdAndParent_MembersAreMerged()
     {
         // arrange
