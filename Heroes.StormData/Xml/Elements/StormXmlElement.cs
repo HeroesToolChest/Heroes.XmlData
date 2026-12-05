@@ -165,6 +165,15 @@ public class StormXmlElement
         _stormXmlMembers.Merge(other._stormXmlMembers);
         _stormFiles.AddRange(other._stormFiles);
 
+        // the id, parent, and default attributes are not inherited, so the members keep only the child's.
+        // otherwise a later definition merged into this one would read them back (e.g. default="1" of the default element the child was merged into)
+        if (isChild)
+        {
+            RemoveMemberNotIn(other, StormXmlConstants.IdAttributeName);
+            RemoveMemberNotIn(other, StormXmlConstants.ParentAttributeName);
+            RemoveMemberNotIn(other, StormXmlConstants.DefaultAttributeName);
+        }
+
         Initialize(other._stormXmlMembers);
 
         // the merged members keep an attribute that the later definition leaves out, while a child's attributes replace its parent's
@@ -182,6 +191,12 @@ public class StormXmlElement
             else
                 _stormXmlMembers.Remove(StormXmlConstants.ParentAttributeName);
         }
+    }
+
+    private void RemoveMemberNotIn(StormXmlElement other, string name)
+    {
+        if (!other._stormXmlMembers.ContainsMember(name))
+            _stormXmlMembers.Remove(name);
     }
 
     private void InitializeAttributes(StormXmlMember stormXmlMember)

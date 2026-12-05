@@ -145,15 +145,20 @@ internal sealed class LayeredElementCache
     /// <returns>The <see cref="StormXmlElement"/> if found; otherwise, <see langword="null"/>.</returns>
     public StormXmlElement? GetStormXmlElementByClassElement(ReadOnlySpan<char> elementName, out bool isCopy)
     {
-        StormXmlElement? stormXmlElement = null;
-        isCopy = false;
+        return GetStormXmlElementLayersByClassElement(elementName).Merge(out isCopy);
+    }
 
-        // base first
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementByElementName(_baseElementCache, elementName));
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementByElementName(_mapElementCache, elementName));
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementByElementName(_customElementCache, elementName));
-
-        return stormXmlElement;
+    /// <summary>
+    /// Retrieves the definitions of the <see cref="StormXmlElement"/> with no <c>id</c> of a class element name (without type letter declaration) in each data storage, not merged.
+    /// </summary>
+    /// <param name="elementName">The name of the class element (without type letter declaration) (e.g. <c>EffectDamage</c>). This is case-insensitive.</param>
+    /// <returns>The <see cref="ElementLayers"/>, whose definitions are the stored instances.</returns>
+    public ElementLayers GetStormXmlElementLayersByClassElement(ReadOnlySpan<char> elementName)
+    {
+        return new ElementLayers(
+            FindStormXmlElementByElementName(_baseElementCache, elementName),
+            FindStormXmlElementByElementName(_mapElementCache, elementName),
+            FindStormXmlElementByElementName(_customElementCache, elementName));
     }
 
     /// <summary>
@@ -182,15 +187,21 @@ internal sealed class LayeredElementCache
     /// <returns>The <see cref="StormXmlElement"/> if found; otherwise, <see langword="null"/>.</returns>
     public StormXmlElement? GetStormXmlElementById(ReadOnlySpan<char> id, ReadOnlySpan<char> catalogName, out bool isCopy)
     {
-        StormXmlElement? stormXmlElement = null;
-        isCopy = false;
+        return GetStormXmlElementLayersById(id, catalogName).Merge(out isCopy);
+    }
 
-        // base first
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementById(_baseElementCache, id, catalogName));
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementById(_mapElementCache, id, catalogName));
-        LayerMerger.MergeInto(ref stormXmlElement, ref isCopy, FindStormXmlElementById(_customElementCache, id, catalogName));
-
-        return stormXmlElement;
+    /// <summary>
+    /// Retrieves the definitions of a <see cref="StormXmlElement"/> by its <c>id</c> from the specified catalog name in each data storage, not merged.
+    /// </summary>
+    /// <param name="id">The <c>id</c> of the <see cref="StormXmlElement"/>. This is case-sensitive.</param>
+    /// <param name="catalogName">The catalog name of the <see cref="StormXmlElement"/>. This is case-insensitive.</param>
+    /// <returns>The <see cref="ElementLayers"/>, whose definitions are the stored instances.</returns>
+    public ElementLayers GetStormXmlElementLayersById(ReadOnlySpan<char> id, ReadOnlySpan<char> catalogName)
+    {
+        return new ElementLayers(
+            FindStormXmlElementById(_baseElementCache, id, catalogName),
+            FindStormXmlElementById(_mapElementCache, id, catalogName),
+            FindStormXmlElementById(_customElementCache, id, catalogName));
     }
 
     /// <summary>

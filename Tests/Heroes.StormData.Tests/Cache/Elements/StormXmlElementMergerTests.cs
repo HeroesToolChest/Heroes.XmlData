@@ -642,6 +642,167 @@ public class StormXmlElementMergerTests
     }
 
     [TestMethod]
+    public void GetMerged_ChildInHigherLayerHasIndexes_IndexesReferToArrayWithParentItems()
+    {
+        // arrange - like the indexes of LayoutButtons in a custom definition of a hero unit, which count the parent's buttons
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /><AbilArray Link="Parent1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child2" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Custom, """<CUnit id="ChildUnit"><AbilArray index="0" Link="Custom0" /><AbilArray index="2" Link="Custom2" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Id.Should().Be("ChildUnit");
+        result.Parent.Should().Be("ParentUnit");
+        GetLinks(result.Members["AbilArray"]).Should().Equal("Custom0", "Parent1", "Custom2");
+    }
+
+    [TestMethod]
+    public void GetMerged_ChildInMapAndCustomLayers_MergesLayersInOrderAfterParent()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /><Speed value="1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child1" /><Speed value="2" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Map, """<CUnit id="ChildUnit"><AbilArray index="1" Link="Map1" /><AbilArray Link="Map2" /><Speed value="3" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Custom, """<CUnit id="ChildUnit"><AbilArray index="2" Link="Custom2" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        GetLinks(result.Members["AbilArray"]).Should().Equal("Parent0", "Map1", "Custom2");
+        result.Members["Speed"].Value.GetString().Should().Be("3");
+    }
+
+    [TestMethod]
+    public void GetMerged_ParentChangedInHigherLayer_ChildInheritsIt()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /><Speed value="1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Map, """<CUnit id="ParentUnit"><AbilArray index="0" Link="MapParent0" /><Speed value="4" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Custom, """<CUnit id="ChildUnit"><AbilArray index="1" Link="Custom1" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        GetLinks(result.Members["AbilArray"]).Should().Equal("MapParent0", "Custom1");
+        result.Members["Speed"].Value.GetString().Should().Be("4");
+    }
+
+    [TestMethod]
+    public void GetMerged_ParentChangedInHigherLayerOfChild_UsesTheNewParent()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="OtherParentUnit"><AbilArray Link="OtherParent0" /><AbilArray Link="OtherParent1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Custom, """<CUnit id="ChildUnit" parent="OtherParentUnit"><AbilArray index="1" Link="Custom1" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Parent.Should().Be("OtherParentUnit");
+        GetLinks(result.Members["AbilArray"]).Should().Equal("OtherParent0", "Custom1", "Child");
+    }
+
+    [TestMethod]
+    public void GetMerged_ElementWithNoParentInHigherLayerHasIndex_IndexRefersToArrayWithDefaultElementItems()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddClassDefault(layeredDataStorage, "Unit", """<CUnit default="1"><AbilArray Link="Default0" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="HeroUnit"><AbilArray Link="Hero1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Custom, """<CUnit id="HeroUnit"><AbilArray index="1" Link="Custom1" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("HeroUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Id.Should().Be("HeroUnit");
+        result.IsDefault.Should().BeFalse();
+        GetLinks(result.Members["AbilArray"]).Should().Equal("Default0", "Custom1");
+    }
+
+    [TestMethod]
+    public void GetMerged_ChildInMultipleLayers_DoesNotModifyStoredLayerElements()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        StormXmlElement baseChild = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child1" /></CUnit>""");
+        StormXmlElement customChild = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit"><AbilArray index="1" Link="Custom1" /></CUnit>""");
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /></CUnit>""");
+        layeredDataStorage.GetDataStorage(StormModType.Base).AddElementWithId(baseChild, "Unit");
+        layeredDataStorage.GetDataStorage(StormModType.Custom).AddElementWithId(customChild, "Unit");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        List<string?> customChildLinks = GetLinks(customChild.Members["AbilArray"]);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        GetLinks(result.Members["AbilArray"]).Should().Equal("Parent0", "Custom1");
+
+        GetLinks(baseChild.Members["AbilArray"]).Should().Equal("Child1");
+        baseChild.Parent.Should().Be("ParentUnit");
+        GetLinks(customChild.Members["AbilArray"]).Should().Equal(customChildLinks);
+        customChild.HasParent.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void GetMerged_ChildOfDefaultElement_MembersHaveNoDefaultAttribute()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddClassDefault(layeredDataStorage, "Unit", """<CUnit default="1"><Speed value="1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="HeroUnit" />""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("HeroUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        result.IsDefault.Should().BeFalse();
+        result.Members.ContainsMember("default").Should().BeFalse();
+        result.Members["Speed"].Value.GetString().Should().Be("1");
+    }
+
+    [TestMethod]
     public void GetMergedElementOfNoId_ClassHasBaseClassDefault_IncludesBaseClassDefaults()
     {
         // arrange
@@ -910,6 +1071,18 @@ public class StormXmlElementMergerTests
         AddClassDefault(layeredDataStorage, "Validator", """<CValidatorUnitOrderQueue default="1"><Find value="1" /></CValidatorUnitOrderQueue>""");
 
         return layeredDataStorage;
+    }
+
+    // adds a CUnit element with an id to a layer, in the Unit catalog
+    private static void AddUnit(LayeredDataStorage layeredDataStorage, StormModType stormModType, string xml)
+    {
+        layeredDataStorage.GetDataStorage(stormModType).AddElementWithId(XmlReaderHelper.GetStormXmlElement(xml), "Unit");
+    }
+
+    // the Link of each item of an array, in index order (null for an item with no Link)
+    private static List<string?> GetLinks(StormXmlArray array)
+    {
+        return [.. array.GetIndexes().Select(index => array.ByIndex[index].TryGetMember("Link", out StormXmlArray? link) ? link.Value.GetString() : null)];
     }
 
     // adds a class's catalog name and its default element to the base layer, the same way loading an XML file does
