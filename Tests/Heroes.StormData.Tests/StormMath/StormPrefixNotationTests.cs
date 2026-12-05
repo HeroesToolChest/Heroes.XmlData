@@ -39,6 +39,10 @@ public sealed class StormPrefixNotationTests
     [DataRow(3, "floor(/(0.3 0.1))")] // 0.3/0.1 is 2.9999999999999996 as a double
     [DataRow(-3, "floor(/(negate(0.3) 0.1))")]
     [DataRow(2, "round(/(0.15 0.1))")] // 0.15/0.1 is 1.4999999999999998 as a double
+    [DataRow(5, "-negate(5)")]
+    [DataRow(-6, "-round(5.5)")]
+    [DataRow(5, "+(-floor(5.5) 10)")]
+    [DataRow(0, "-")]
     public void Compute_ValidNumberExpressions_ReturnsValue(double expected, string expression)
     {
         // arrange
@@ -171,6 +175,30 @@ public sealed class StormPrefixNotationTests
 
         // assert
         result.Should().Be(-0.5);
+    }
+
+    [TestMethod]
+    [DataRow("5", "-$ThrallEchooftheElementsStackLossOnDeath", -5)]
+    [DataRow("-10", "-$ThrallEchooftheElementsStackLossOnDeath", 10)]
+    [DataRow("0.35", "-$ThrallEchooftheElementsStackLossOnDeath", -0.35)]
+    [DataRow("60", "/(1200 -$ThrallEchooftheElementsStackLossOnDeath)", -20)]
+    [DataRow("60", "-$DoesNotExist", 0)]
+    public void Compute_WithANegatedConstant_ReturnsValue(string constValue, string expression, double expected)
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            $"""
+            <const id="$ThrallEchooftheElementsStackLossOnDeath" value="{constValue}" />
+            """));
+
+        // act
+        double result = StormPrefixNotation.Compute(layeredDataStorage.Elements, expression);
+
+        // assert
+        result.Should().Be(expected);
     }
 
     [TestMethod]

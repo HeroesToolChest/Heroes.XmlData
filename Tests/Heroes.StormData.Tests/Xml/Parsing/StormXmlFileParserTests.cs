@@ -201,6 +201,85 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    [DataRow("5", "-5")]
+    [DataRow("-10", "10")]
+    [DataRow("0.0001", "-0.0001")] // kept exact, not rounded down to a fixed-point step
+    [DataRow("0", "0")]
+    public void Parse_AttributeValueIsANegatedConstant_ShouldReturnNegatedExactValue(string constValue, string expected)
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        layeredDataStorage.GetDataStorage(StormModType.Base).AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            $"""
+            <const id="$ThrallEchooftheElementsStackLossOnDeath" value="{constValue}" />
+            """));
+
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CEffectModifyTokenCount id="ThrallEchooftheElementsDeathReduceProgress">
+              <Value value="-$ThrallEchooftheElementsStackLossOnDeath" />
+            </CEffectModifyTokenCount>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        result[0].Members["Value"].Value.RawValue.Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void Parse_AttributeValueIsANegatedConstantNotFound_ShouldReturnZero()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="ArthasArmyOfTheDeadGhoul">
+              <LifeRegenRate value="-$DoesNotExist" />
+            </CUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        result[0].Members["LifeRegenRate"].Value.RawValue.Should().Be("0");
+    }
+
+    [TestMethod]
+    public void Parse_ConstWithNegatedConstantInExpression_ShouldReturnEvaluatedConstElement()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        layeredDataStorage.GetDataStorage(StormModType.Base).AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$ArthasArmyOfTheDeadGhoulDecayRate" value="60" />
+            """));
+
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <const id="$ArthasArmyOfTheDeadGhoulLifeDuration" value="/(1200 -$ArthasArmyOfTheDeadGhoulDecayRate)" evaluateAsExpression="1" />
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlConstElement constElement = (StormXmlConstElement)result[0];
+
+        constElement.Value.Should().Be("-20");
+    }
+
+    [TestMethod]
     public void Parse_HasIdAttribute_ShouldReturnId()
     {
         // arrange

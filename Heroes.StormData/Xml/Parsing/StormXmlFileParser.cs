@@ -273,6 +273,16 @@ internal sealed class StormXmlFileParser
                 return stormXmlConstElement.Value;
             }
         }
+        else if (indexOfConstant == 1 && value[0] == '-')
+        {
+            // a negated constant, e.g. -$ThrallEchooftheElementsStackLossOnDeath
+            if (_layeredElementCache.TryGetFirstStormXmlConstElementById(value.AsSpan(1), out StormXmlConstElement? stormXmlConstElement) &&
+                double.TryParse(stormXmlConstElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double constValue))
+            {
+                // 0 is not written as -0
+                return constValue == 0 ? "0" : (-constValue).ToString(CultureInfo.InvariantCulture);
+            }
+        }
 
         return MathHelpers.ToStormFixedValue(StormPrefixNotation.Compute(_layeredElementCache, value)).ToString(CultureInfo.InvariantCulture);
     }

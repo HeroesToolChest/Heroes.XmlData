@@ -78,6 +78,12 @@ internal static class StormPrefixNotation
         {
             return value;
         }
+        else if (firstChar == '-' && expression.Length > 1)
+        {
+            // a minus sign before an operand that is not a number, e.g. -$ThrallEchooftheElementsStackLossOnDeath or -round(5.5).
+            // a minus sign followed by ( is the subtraction operator, which is handled above
+            return Evaluate(layeredElementCache, expression[1..]) * -1;
+        }
 
         return 0;
     }
