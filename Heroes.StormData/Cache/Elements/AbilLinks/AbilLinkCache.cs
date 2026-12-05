@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Heroes.StormData.Cache.Elements;
+namespace Heroes.StormData.Cache.Elements.AbilLinks;
 
 /// <summary>
 /// Represents a cache of the ability links of a data storage, in the order they were first seen while its XML files were loaded.

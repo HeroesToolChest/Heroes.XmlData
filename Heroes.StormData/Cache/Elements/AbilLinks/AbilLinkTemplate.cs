@@ -1,4 +1,4 @@
-namespace Heroes.StormData.Cache.Elements;
+namespace Heroes.StormData.Cache.Elements.AbilLinks;
 
 /// <summary>
 /// Represents what an element passes on to its children (the elements that have it as their <c>parent</c>) so their ability links can be found.

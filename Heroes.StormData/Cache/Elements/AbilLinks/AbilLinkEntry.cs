@@ -1,4 +1,4 @@
-namespace Heroes.StormData.Cache.Elements;
+namespace Heroes.StormData.Cache.Elements.AbilLinks;
 
 /// <summary>
 /// Represents an entry that takes an ability link index.

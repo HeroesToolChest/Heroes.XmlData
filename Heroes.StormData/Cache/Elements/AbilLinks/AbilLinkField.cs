@@ -1,4 +1,4 @@
-namespace Heroes.StormData.Cache.Elements;
+namespace Heroes.StormData.Cache.Elements.AbilLinks;
 
 /// <summary>
 /// Represents a field of an element that can be an ability link, such as the <c>Link</c> of <c>&lt;AbilArray Link="HeroAttack" /&gt;</c>.

@@ -1,4 +1,4 @@
-namespace Heroes.StormData.Cache.Elements;
+namespace Heroes.StormData.Cache.Elements.AbilLinks;
 
 /// <summary>
 /// Gets the ability link indexes across the base, map, and custom data storages.

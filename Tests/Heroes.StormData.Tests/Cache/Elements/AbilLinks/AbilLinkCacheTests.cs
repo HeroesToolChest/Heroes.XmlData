@@ -1,4 +1,4 @@
-namespace Heroes.StormData.Cache.Elements.Tests;
+namespace Heroes.StormData.Cache.Elements.AbilLinks.Tests;
 
 [TestClass]
 public sealed class AbilLinkCacheTests
