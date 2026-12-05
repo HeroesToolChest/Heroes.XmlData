@@ -180,15 +180,16 @@ public class StormModContainer
 
         string catalogName = GetCatalogName(element);
 
+        // read before the no id check, as a default element (e.g. <CHero default="1"> in herodata.xml) can have one
+        if (element.Members.TryGetMember("LevelScalingArray", out StormXmlArray? levelScalingArray))
+            _specificDataStorage.AddLevelScalingElementValue(levelScalingArray);
+
         // element with no id check
         if (string.IsNullOrEmpty(element.Id))
         {
             _specificDataStorage.AddElementWithNoId(element);
             return;
         }
-
-        if (element.Members.TryGetMember("LevelScalingArray", out StormXmlArray? levelScalingArray))
-            _specificDataStorage.AddLevelScalingElementValue(levelScalingArray);
 
         // the unit this element is for (e.g. an actor's unitName), read from this definition before it is stored, as a later definition can be merged into it
         if (element.Members.TryGetMember(StormXmlConstants.UnitNameAttributeName, out StormXmlArray? unitName) && unitName.Value.HasValue && !string.IsNullOrWhiteSpace(unitName.Value.RawValue))

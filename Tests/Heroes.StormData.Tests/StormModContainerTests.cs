@@ -538,6 +538,73 @@ public sealed class StormModContainerTests
     }
 
     [TestMethod]
+    public void LoadXmlFile_DefaultClassElementWithNoIdHasLevelScalingArray_AddsScalingFieldValues()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+
+        using XmlReader xmlReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CHero default="1">
+              <LevelScalingArray Ability="StormInventory">
+                <Modifications>
+                  <Catalog value="Effect" />
+                  <Entry value="FirebatBunkerDropFlamethrowerDamage" />
+                  <Field value="Amount" />
+                  <Value value="0.040000" />
+                </Modifications>
+              </LevelScalingArray>
+            </CHero>
+            """);
+
+        // act
+        stormModContainer.LoadXmlFile(xmlReader, CreateStormFile("HeroData.xml"));
+
+        // assert
+        GetElementCache(StormModType.Base).ScalingFieldValueByIdByCatalog.Dictionary.Should().ContainKey("Effect")
+            .WhoseValue.Dictionary.Should().ContainKey("FirebatBunkerDropFlamethrowerDamage")
+            .WhoseValue.Should().Equal(new LevelScalingFieldValue("Amount", "0.040000"));
+    }
+
+    [TestMethod]
+    public void LoadXmlFile_ElementWithIdHasLevelScalingArrayAfterDefaultElement_ReplacesScalingFieldValue()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+
+        using XmlReader xmlReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CHero default="1">
+              <LevelScalingArray Ability="StormInventory">
+                <Modifications>
+                  <Catalog value="Effect" />
+                  <Entry value="FirebatBunkerDropFlamethrowerDamage" />
+                  <Field value="Amount" />
+                  <Value value="0.040000" />
+                </Modifications>
+              </LevelScalingArray>
+            </CHero>
+            <CHero id="Firebat">
+              <LevelScalingArray Ability="FirebatBunkerDrop">
+                <Modifications>
+                  <Catalog value="Effect" />
+                  <Entry value="FirebatBunkerDropFlamethrowerDamage" />
+                  <Field value="Amount" />
+                  <Value value="0.05" />
+                </Modifications>
+              </LevelScalingArray>
+            </CHero>
+            """);
+
+        // act
+        stormModContainer.LoadXmlFile(xmlReader, CreateStormFile("HeroData.xml"));
+
+        // assert
+        GetElementCache(StormModType.Base).ScalingFieldValueByIdByCatalog.Dictionary["Effect"].Dictionary["FirebatBunkerDropFlamethrowerDamage"].Should()
+            .Equal(new LevelScalingFieldValue("Amount", "0.05"));
+    }
+
+    [TestMethod]
     public void LoadXmlFile_NonClassElements_AreNotAddedButFileIsListed()
     {
         // arrange
