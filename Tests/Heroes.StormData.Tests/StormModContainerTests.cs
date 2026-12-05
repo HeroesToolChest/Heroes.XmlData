@@ -360,6 +360,9 @@ public sealed class StormModContainerTests
 
         mapStormModContainer.LoadXmlFile(secondMapXmlReader, CreateStormFile("ActorData.xml"));
 
+        // as the loader does after loading, so the indexes are worked out
+        _sourceContainer.LayeredDataStorage.RefreshCaches();
+
         // assert
         // the map element had no parent to get the ability link from until the base data was loaded
         _sourceContainer.LayeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("##abil##", "attack", "MapAbility");

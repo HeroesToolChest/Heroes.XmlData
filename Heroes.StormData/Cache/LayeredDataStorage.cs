@@ -101,7 +101,7 @@ internal sealed class LayeredDataStorage
     /// The element is merged from the data storages, its parents, and its element with no <c>id</c> (see <see cref="StormXmlElementMerger"/>).
     /// <para>
     /// The merged element is cached and the same instance is returned on later calls, so it must not be modified.
-    /// The cache is cleared when a base class catalog name or an element is added to any of the data storages.
+    /// The cache is only cleared by <see cref="RefreshCaches"/>, so it can be out of date after elements are added until that is called.
     /// </para>
     /// </summary>
     /// <param name="id">The <c>id</c> of the <see cref="StormXmlElement"/>. This is case-sensitive.</param>
@@ -109,7 +109,7 @@ internal sealed class LayeredDataStorage
     /// <returns>The merged <see cref="StormXmlElement"/> if found; otherwise, <see langword="null"/>.</returns>
     public StormXmlElement? GetMergedStormXmlElementById(ReadOnlySpan<char> id, ReadOnlySpan<char> catalogName)
     {
-        return _mergedStormXmlElementCache.GetOrMerge(id, catalogName, GetElementsVersion());
+        return _mergedStormXmlElementCache.GetOrMerge(id, catalogName);
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ internal sealed class LayeredDataStorage
     }
 
     /// <summary>
-    /// Removes all the data from the <see cref="DataStorage"/> of the specified <see cref="StormModType"/> and the cached merged elements.
+    /// Removes all the data from the <see cref="DataStorage"/> of the specified <see cref="StormModType"/>, then refreshes the caches (see <see cref="RefreshCaches"/>).
     /// The other data storages are not changed.
     /// </summary>
     /// <param name="stormModType">The type of the <c>stormmod</c>.</param>
@@ -136,8 +136,7 @@ internal sealed class LayeredDataStorage
     {
         GetDataStorage(stormModType).Clear();
 
-        // the merged elements may include the removed elements. The version change would clear them on the next lookup, but this releases them now.
-        _mergedStormXmlElementCache.Clear();
+        RefreshCaches();
     }
 
     /// <summary>
@@ -151,13 +150,16 @@ internal sealed class LayeredDataStorage
     }
 
     /// <summary>
-    /// Clears the cached merged elements from <see cref="GetMergedStormXmlElementById(ReadOnlySpan{char}, ReadOnlySpan{char})"/>.
+    /// Brings the data that is worked out from the data storages up to date: clears the cached merged elements
+    /// (from <see cref="GetMergedStormXmlElementById(ReadOnlySpan{char}, ReadOnlySpan{char})"/>) and rebuilds the ability link indexes (<see cref="AbilLinks"/>).
+    /// <para>
+    /// They don't follow the data storages by themselves, so this is called after the elements or ability links of a data storage change:
+    /// after a <c>stormmod</c> is loaded, and by <see cref="ClearDataStorage(StormModType)"/>.
+    /// </para>
     /// </summary>
-    public void ClearMergedStormXmlElementCache()
+    public void RefreshCaches()
     {
         _mergedStormXmlElementCache.Clear();
+        AbilLinks.Rebuild();
     }
-
-    // each data storage's version only goes up, so the sum changes whenever any of them does
-    private int GetElementsVersion() => _baseDataStorage.ElementsVersion + _mapDataStorage.ElementsVersion + _customDataStorage.ElementsVersion;
 }

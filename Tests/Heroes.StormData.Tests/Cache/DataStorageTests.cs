@@ -1085,81 +1085,6 @@ public class DataStorageTests
     }
 
     [TestMethod]
-    public void ElementsVersion_NewDataStorage_IsZero()
-    {
-        // arrange
-        DataStorage dataStorage = new();
-
-        // act
-        int version = dataStorage.ElementsVersion;
-
-        // assert
-        version.Should().Be(0);
-    }
-
-    [TestMethod]
-    public void ElementsVersion_AddElementWithId_Changes()
-    {
-        // arrange
-        DataStorage dataStorage = new();
-
-        // act
-        dataStorage.AddElementWithId(CreateStormXmlElement("CEffectDamage", "First"), "Effect");
-        int afterFirst = dataStorage.ElementsVersion;
-        dataStorage.AddElementWithId(CreateStormXmlElement("CEffectDamage", "First"), "Effect"); // merged into the existing one
-        int afterSecond = dataStorage.ElementsVersion;
-
-        // assert
-        afterFirst.Should().NotBe(0);
-        afterSecond.Should().NotBe(afterFirst);
-    }
-
-    [TestMethod]
-    public void ElementsVersion_AddElementWithNoId_Changes()
-    {
-        // arrange
-        DataStorage dataStorage = new();
-
-        // act
-        dataStorage.AddElementWithNoId(CreateStormXmlElementWithNoId("CEffectDamage"));
-
-        // assert
-        dataStorage.ElementsVersion.Should().NotBe(0);
-    }
-
-    [TestMethod]
-    public void ElementsVersion_AddBaseClassCatalogName_Changes()
-    {
-        // arrange
-        DataStorage dataStorage = new();
-
-        // act
-        dataStorage.AddBaseClassCatalogName(CreateStormXmlElementWithNoId("CEffectDamage"), "Effect");
-
-        // assert
-        dataStorage.ElementsVersion.Should().NotBe(0);
-    }
-
-    [TestMethod]
-    public void ElementsVersion_AddConstElementOrLevelScaling_DoesNotChange()
-    {
-        // arrange
-        DataStorage dataStorage = new();
-
-        // act
-        dataStorage.AddConstElement(CreateStormXmlConstElement("$Const"));
-        dataStorage.AddLevelScalingElementValue(CreateLevelScalingArray(
-            $"""
-            <LevelScalingArray Ability="Abil">
-              {CreateModificationsXml("Effect", "Damage", "Amount", "0.04")}
-            </LevelScalingArray>
-            """));
-
-        // assert
-        dataStorage.ElementsVersion.Should().Be(0);
-    }
-
-    [TestMethod]
     public void AddStyleConstantElement_MultipleDifferentNames_AddsAllElements()
     {
         // arrange
@@ -1330,20 +1255,6 @@ public class DataStorageTests
         dataStorage.StyleCache.StormXmlStyleElementByName.Dictionary.Should().BeEmpty();
 
         dataStorage.AbilLinkCache.Entries.Should().BeEmpty();
-    }
-
-    [TestMethod]
-    public void Clear_HasElements_IncreasesElementsVersion()
-    {
-        // arrange
-        DataStorage dataStorage = CreateDataStorageWithDataInEveryCache();
-        int before = dataStorage.ElementsVersion;
-
-        // act
-        dataStorage.Clear();
-
-        // assert
-        dataStorage.ElementsVersion.Should().BeGreaterThan(before);
     }
 
     [TestMethod]

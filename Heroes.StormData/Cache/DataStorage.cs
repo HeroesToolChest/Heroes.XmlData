@@ -17,14 +17,6 @@ internal sealed class DataStorage
 
     public AbilLinkCache AbilLinkCache { get; } = new();
 
-    /// <summary>
-    /// Gets a number that changes whenever something that affects merged elements is added (a base class catalog name or an element).
-    /// <para>
-    /// Changes made directly to <see cref="ElementCache"/> don't change it.
-    /// </para>
-    /// </summary>
-    public int ElementsVersion { get; private set; }
-
     public void AddConstElement(StormXmlConstElement element)
     {
         ElementCache.StormXmlConstElementById.Dictionary.TryAdd(element.Id, element);
@@ -68,8 +60,6 @@ internal sealed class DataStorage
         elementNames.Add(element.ElementName);
 
         ElementCache.CatalogByClassElement.Dictionary.TryAdd(element.ElementName, catalogName);
-
-        ElementsVersion++;
     }
 
     public void AddElementWithNoId(StormXmlElement element)
@@ -80,8 +70,6 @@ internal sealed class DataStorage
             stormXmlElement = element;
         else
             stormXmlElement.Merge(element);
-
-        ElementsVersion++;
     }
 
     public void AddElementWithId(StormXmlElement element, string catalogName)
@@ -106,8 +94,6 @@ internal sealed class DataStorage
             else
                 stormXmlElement.Merge(element);
         }
-
-        ElementsVersion++;
     }
 
     /// <summary>
@@ -200,10 +186,6 @@ internal sealed class DataStorage
         FileCache.Clear();
         StyleCache.Clear();
         AbilLinkCache.Clear();
-
-        // the elements were removed, so the merged elements are out of date.
-        // the version only goes up (never reset), so the sum across the data storages can't land on an earlier value.
-        ElementsVersion++;
     }
 
     /// <summary>

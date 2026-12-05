@@ -16,11 +16,29 @@ public sealed class LayeredAbilLinkCacheTests
     [TestMethod]
     public void GetAbilLinkIds_NothingAdded_ReturnsEmpty()
     {
+        // arrange
+        _layeredAbilLinkCache.Rebuild();
+
         // act
         List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
 
         // assert
         ids.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void GetAbilLinkIds_IdsAddedNotRebuilt_ReturnsEmpty()
+    {
+        // arrange - the indexes are only worked out by Rebuild
+        _baseAbilLinkCache.AddId("attack");
+
+        // act
+        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
+
+        // assert
+        ids.Should().BeEmpty();
+        _layeredAbilLinkCache.TryGetAbilLink("attack", out _).Should().BeFalse();
+        _layeredAbilLinkCache.TryGetAbilLinkId(0, out _).Should().BeFalse();
     }
 
     [TestMethod]
@@ -30,6 +48,7 @@ public sealed class LayeredAbilLinkCacheTests
         _baseAbilLinkCache.AddId("attack");
         _baseAbilLinkCache.AddId("move");
         _mapAbilLinkCache.AddId("MapAbility");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
@@ -48,6 +67,7 @@ public sealed class LayeredAbilLinkCacheTests
         _baseAbilLinkCache.AddDefaultElement("CAbilEffectTarget");
         _baseAbilLinkCache.AddId("stop");
         _baseAbilLinkCache.AddId("ReviveSelf");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
@@ -69,6 +89,7 @@ public sealed class LayeredAbilLinkCacheTests
         _baseAbilLinkCache.AddDefaultElement("CAbil");
         _baseAbilLinkCache.AddId("attack");
         _baseAbilLinkCache.AddId("move");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
@@ -82,6 +103,7 @@ public sealed class LayeredAbilLinkCacheTests
     {
         // arrange
         _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
 
         List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
         ids[0] = "changed";
@@ -94,34 +116,55 @@ public sealed class LayeredAbilLinkCacheTests
     }
 
     [TestMethod]
-    public void GetAbilLinkIds_IdAddedAfterGet_ReturnsUpdatedIds()
+    public void GetAbilLinkIds_IdAddedAfterRebuild_ReturnsUpdatedIdsOnlyAfterNextRebuild()
     {
         // arrange
         _baseAbilLinkCache.AddId("attack");
-        _ = _layeredAbilLinkCache.GetAbilLinkIds();
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         _mapAbilLinkCache.AddId("MapAbility");
 
         // assert
+        _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal("attack");
+
+        _layeredAbilLinkCache.Rebuild();
         _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal("attack", "MapAbility");
     }
 
     [TestMethod]
-    public void GetAbilLinkIds_MapCacheClearedAfterGet_ReturnsIdsWithoutMapIds()
+    public void GetAbilLinkIds_MapCacheClearedAndRebuilt_ReturnsIdsWithoutMapIds()
     {
         // arrange
         _baseAbilLinkCache.AddId("attack");
         _mapAbilLinkCache.AddId("MapAbility");
         _customAbilLinkCache.AddId("CustomAbility");
-        _ = _layeredAbilLinkCache.GetAbilLinkIds();
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         _mapAbilLinkCache.Clear();
+        _layeredAbilLinkCache.Rebuild();
 
         // assert
         _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal("attack", "CustomAbility");
         _layeredAbilLinkCache.TryGetAbilLink("MapAbility", out _).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Rebuild_CalledTwiceWithNoChanges_ReturnsSameIds()
+    {
+        // arrange
+        _baseAbilLinkCache.AddDefaultElement("CAbil");
+        _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
+
+        // act
+        _layeredAbilLinkCache.Rebuild();
+
+        // assert
+        _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal(string.Empty, "attack");
+        _layeredAbilLinkCache.TryGetAbilLink("attack", out int abilLink).Should().BeTrue();
+        abilLink.Should().Be(1);
     }
 
     [TestMethod]
@@ -130,6 +173,7 @@ public sealed class LayeredAbilLinkCacheTests
         // arrange
         _baseAbilLinkCache.AddDefaultElement("CAbil");
         _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         bool result = _layeredAbilLinkCache.TryGetAbilLinkId(1, out string? id);
@@ -150,6 +194,7 @@ public sealed class LayeredAbilLinkCacheTests
         // arrange
         _baseAbilLinkCache.AddDefaultElement("CAbil");
         _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         bool result = _layeredAbilLinkCache.TryGetAbilLinkId(abilLink, out string? id);
@@ -166,6 +211,7 @@ public sealed class LayeredAbilLinkCacheTests
         _baseAbilLinkCache.AddDefaultElement("CAbil");
         _baseAbilLinkCache.AddId("attack");
         _mapAbilLinkCache.AddId("MapAbility");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         bool result = _layeredAbilLinkCache.TryGetAbilLink("xMapAbilityx".AsSpan(1, 10), out int abilLink);
@@ -184,6 +230,7 @@ public sealed class LayeredAbilLinkCacheTests
         // arrange
         _baseAbilLinkCache.AddDefaultElement("CAbil");
         _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
 
         // act
         bool result = _layeredAbilLinkCache.TryGetAbilLink(id, out int abilLink);
@@ -198,13 +245,12 @@ public sealed class LayeredAbilLinkCacheTests
     {
         // arrange - an empty id is how an index with no id (a default element) is stored
         _baseAbilLinkCache.AddId("attack");
-        int version = _baseAbilLinkCache.Version;
 
         // act
         _baseAbilLinkCache.AddId(string.Empty);
+        _layeredAbilLinkCache.Rebuild();
 
         // assert
-        _baseAbilLinkCache.Version.Should().Be(version);
         _baseAbilLinkCache.Entries.Should().Equal(new AbilLinkEntry("attack", false));
         _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal("attack");
         _layeredAbilLinkCache.TryGetAbilLink(string.Empty, out _).Should().BeFalse();

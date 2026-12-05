@@ -26,11 +26,6 @@ internal sealed class AbilLinkCache
     public IReadOnlyList<AbilLinkEntry> Entries => _entries;
 
     /// <summary>
-    /// Gets a number that changes whenever the <see cref="Entries"/> change.
-    /// </summary>
-    public int Version { get; private set; }
-
-    /// <summary>
     /// Adds the <c>id</c> of an ability, if it was not already added and is not empty.
     /// </summary>
     /// <param name="id">The <c>id</c> of the ability. This is case-sensitive.</param>
@@ -43,7 +38,6 @@ internal sealed class AbilLinkCache
         _ids.TryGetValue(id, out string? value);
 
         _entries.Add(new AbilLinkEntry(value!, false));
-        Version++;
     }
 
     /// <summary>
@@ -56,7 +50,6 @@ internal sealed class AbilLinkCache
             return;
 
         _entries.Add(new AbilLinkEntry(elementName, true));
-        Version++;
     }
 
     /// <summary>
@@ -95,7 +88,7 @@ internal sealed class AbilLinkCache
     }
 
     /// <summary>
-    /// Sets the template of an element, replacing the one it has. This does not change the <see cref="Entries"/> or the <see cref="Version"/>.
+    /// Sets the template of an element, replacing the one it has. This does not change the <see cref="Entries"/>.
     /// </summary>
     /// <param name="catalogName">The catalog name of the element (e.g. <c>Actor</c>), in the casing the game data uses. This is case-sensitive.</param>
     /// <param name="id">The <c>id</c> of the element. This is case-sensitive.</param>
@@ -117,8 +110,5 @@ internal sealed class AbilLinkCache
         _ids.Set.Clear();
         _defaultElementNames.Clear();
         _templatesByIdByCatalog.Clear();
-
-        // the version only goes up (never reset), so the sum across the data storages can't land on an earlier value.
-        Version++;
     }
 }

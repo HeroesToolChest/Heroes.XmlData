@@ -93,7 +93,7 @@ internal sealed class LayeredDataStorageTests
     }
 
     [TestMethod]
-    public void GetMergedStormXmlElementById_ElementAddedAfterCaching_ReturnsUpdatedElement()
+    public void GetMergedStormXmlElementById_ElementAddedAfterCachingNotRefreshed_ReturnsCachedElement()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateMergeableStorage();
@@ -111,6 +111,31 @@ internal sealed class LayeredDataStorageTests
         // act
         StormXmlElement? after = layeredDataStorage.GetMergedStormXmlElementById("ChildDamage", "Effect");
 
+        // assert - the cache is only cleared by RefreshCaches
+        after.Should().BeSameAs(before);
+        after!.Members.GetMember("Amount").Value.RawValue.Should().Be("120");
+    }
+
+    [TestMethod]
+    public void GetMergedStormXmlElementById_ElementAddedAfterCachingAndRefreshed_ReturnsUpdatedElement()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = CreateMergeableStorage();
+        StormXmlElement? before = layeredDataStorage.GetMergedStormXmlElementById("ChildDamage", "Effect");
+
+        layeredDataStorage.GetDataStorage(StormModType.Custom).AddElementWithId(
+            XmlReaderHelper.GetStormXmlElement(
+                """
+                <CEffectDamage id="ChildDamage">
+                  <Amount value="150" />
+                </CEffectDamage>
+                """),
+            "Effect");
+
+        // act
+        layeredDataStorage.RefreshCaches();
+        StormXmlElement? after = layeredDataStorage.GetMergedStormXmlElementById("ChildDamage", "Effect");
+
         // assert
         before!.Members.GetMember("Amount").Value.RawValue.Should().Be("120");
         after.Should().NotBeSameAs(before);
@@ -118,7 +143,7 @@ internal sealed class LayeredDataStorageTests
     }
 
     [TestMethod]
-    public void GetMergedStormXmlElementById_ParentAddedAfterCaching_ReturnsElementWithParentValues()
+    public void GetMergedStormXmlElementById_ParentAddedAfterCachingAndRefreshed_ReturnsElementWithParentValues()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateMergeableStorage();
@@ -134,6 +159,7 @@ internal sealed class LayeredDataStorageTests
             "Effect");
 
         // act
+        layeredDataStorage.RefreshCaches();
         StormXmlElement? after = layeredDataStorage.GetMergedStormXmlElementById("OrphanDamage", "Effect");
 
         // assert
@@ -142,7 +168,7 @@ internal sealed class LayeredDataStorageTests
     }
 
     [TestMethod]
-    public void GetMergedStormXmlElementById_NotFoundThenAdded_ReturnsElement()
+    public void GetMergedStormXmlElementById_NotFoundThenAddedAndRefreshed_ReturnsElement()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateMergeableStorage();
@@ -158,6 +184,7 @@ internal sealed class LayeredDataStorageTests
             "Effect");
 
         // act
+        layeredDataStorage.RefreshCaches();
         StormXmlElement? after = layeredDataStorage.GetMergedStormXmlElementById("NewDamage", "Effect");
 
         // assert
@@ -183,20 +210,40 @@ internal sealed class LayeredDataStorageTests
     }
 
     [TestMethod]
-    public void ClearMergedStormXmlElementCache_AfterCaching_ReturnsNewInstanceWithSameValues()
+    public void RefreshCaches_AfterCaching_ReturnsNewInstanceWithSameValues()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateMergeableStorage();
         StormXmlElement? before = layeredDataStorage.GetMergedStormXmlElementById("ChildDamage", "Effect");
 
         // act
-        layeredDataStorage.ClearMergedStormXmlElementCache();
+        layeredDataStorage.RefreshCaches();
         StormXmlElement? after = layeredDataStorage.GetMergedStormXmlElementById("ChildDamage", "Effect");
 
         // assert
         after.Should().NotBeSameAs(before);
         after!.Members.GetMember("Amount").Value.RawValue.Should().Be("120");
         after.Members.GetMember("Kind").Value.RawValue.Should().Be("Spell");
+    }
+
+    [TestMethod]
+    public void RefreshCaches_AbilLinksAdded_RebuildsAbilLinkIndexes()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+        layeredDataStorage.GetDataStorage(StormModType.Base).AbilLinkCache.AddId("attack");
+        layeredDataStorage.GetDataStorage(StormModType.Custom).AbilLinkCache.AddId("CustomAbility");
+
+        // the indexes are only worked out by RefreshCaches
+        layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().BeEmpty();
+
+        // act
+        layeredDataStorage.RefreshCaches();
+
+        // assert
+        layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("attack", "CustomAbility");
+        layeredDataStorage.AbilLinks.TryGetAbilLink("CustomAbility", out int abilLink).Should().BeTrue();
+        abilLink.Should().Be(1);
     }
 
     [TestMethod]
@@ -226,7 +273,8 @@ internal sealed class LayeredDataStorageTests
         layeredDataStorage.GetDataStorage(StormModType.Map).AbilLinkCache.AddId("MapAbility");
         layeredDataStorage.GetDataStorage(StormModType.Custom).AbilLinkCache.AddId("CustomAbility");
 
-        // the ids are cached
+        // the ids are worked out
+        layeredDataStorage.RefreshCaches();
         layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("attack", "MapAbility", "CustomAbility");
 
         // act

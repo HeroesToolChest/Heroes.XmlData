@@ -6,33 +6,27 @@ public sealed class AbilLinkCacheTests
     private readonly AbilLinkCache _abilLinkCache = new();
 
     [TestMethod]
-    public void AddId_NewIds_AddsEntriesInOrderAndChangesVersion()
+    public void AddId_NewIds_AddsEntriesInOrder()
     {
-        // arrange
-        int version = _abilLinkCache.Version;
-
         // act
         _abilLinkCache.AddId("attack");
         _abilLinkCache.AddId("AlarakDiscordStrike");
 
         // assert
         _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("attack", false), new AbilLinkEntry("AlarakDiscordStrike", false));
-        _abilLinkCache.Version.Should().NotBe(version);
     }
 
     [TestMethod]
-    public void AddId_SameIdAgain_DoesNotAddOrChangeVersion()
+    public void AddId_SameIdAgain_DoesNotAdd()
     {
         // arrange
         _abilLinkCache.AddId("attack");
-        int version = _abilLinkCache.Version;
 
         // act
         _abilLinkCache.AddId("attack");
 
         // assert
         _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("attack", false));
-        _abilLinkCache.Version.Should().Be(version);
     }
 
     [TestMethod]
@@ -57,33 +51,27 @@ public sealed class AbilLinkCacheTests
     }
 
     [TestMethod]
-    public void AddDefaultElement_NewElements_AddsEntriesInOrderAndChangesVersion()
+    public void AddDefaultElement_NewElements_AddsEntriesInOrder()
     {
-        // arrange
-        int version = _abilLinkCache.Version;
-
         // act
         _abilLinkCache.AddDefaultElement("CAbil");
         _abilLinkCache.AddDefaultElement("CAbilEffectTarget");
 
         // assert
         _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("CAbil", true), new AbilLinkEntry("CAbilEffectTarget", true));
-        _abilLinkCache.Version.Should().NotBe(version);
     }
 
     [TestMethod]
-    public void AddDefaultElement_SameElementAgain_DoesNotAddOrChangeVersion()
+    public void AddDefaultElement_SameElementAgain_DoesNotAdd()
     {
         // arrange
         _abilLinkCache.AddDefaultElement("CAbilEffectTarget");
-        int version = _abilLinkCache.Version;
 
         // act
         _abilLinkCache.AddDefaultElement("CAbilEffectTarget");
 
         // assert
         _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("CAbilEffectTarget", true));
-        _abilLinkCache.Version.Should().Be(version);
     }
 
     [TestMethod]
@@ -232,28 +220,25 @@ public sealed class AbilLinkCacheTests
     }
 
     [TestMethod]
-    public void SetTemplate_TemplateSet_DoesNotChangeEntriesOrVersion()
+    public void SetTemplate_TemplateSet_DoesNotChangeEntries()
     {
         // arrange - the templates are not entries
         _abilLinkCache.AddId("attack");
-        int version = _abilLinkCache.Version;
 
         // act
         _abilLinkCache.SetTemplate("Actor", "RangeAbil", CreateTemplate());
 
         // assert
         _abilLinkCache.Entries.Should().Equal(new AbilLinkEntry("attack", false));
-        _abilLinkCache.Version.Should().Be(version);
     }
 
     [TestMethod]
-    public void Clear_HasEntriesAndTemplates_RemovesThemAndChangesVersion()
+    public void Clear_HasEntriesAndTemplates_RemovesThem()
     {
         // arrange
         _abilLinkCache.AddDefaultElement("CAbil");
         _abilLinkCache.AddId("attack");
         _abilLinkCache.SetTemplate("Actor", "RangeAbil", CreateTemplate());
-        int version = _abilLinkCache.Version;
 
         // act
         _abilLinkCache.Clear();
@@ -262,20 +247,6 @@ public sealed class AbilLinkCacheTests
         _abilLinkCache.Entries.Should().BeEmpty();
         _abilLinkCache.TryGetTemplate("Actor", "RangeAbil", out _).Should().BeFalse();
         _abilLinkCache.TryGetTemplates("Actor", out _).Should().BeFalse();
-        _abilLinkCache.Version.Should().BeGreaterThan(version);
-    }
-
-    [TestMethod]
-    public void Clear_NothingAdded_StillChangesVersion()
-    {
-        // arrange
-        int version = _abilLinkCache.Version;
-
-        // act
-        _abilLinkCache.Clear();
-
-        // assert - the version only goes up, so the sum of the versions across the data storages can't land on an earlier value
-        _abilLinkCache.Version.Should().BeGreaterThan(version);
     }
 
     [TestMethod]

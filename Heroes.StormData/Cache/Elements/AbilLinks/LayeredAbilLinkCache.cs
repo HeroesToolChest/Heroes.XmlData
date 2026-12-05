@@ -6,6 +6,9 @@ namespace Heroes.StormData.Cache.Elements.AbilLinks;
 /// The index of an ability link is its position in the order the game first sees it while loading the XML data, which is the base data, then the map data, and then the custom data.
 /// The indexes start at <c>0</c>. The default element (the element with no <c>id</c>) of each ability class also takes an index.
 /// </para>
+/// <para>
+/// The indexes are worked out by <see cref="Rebuild"/>, not when the <see cref="AbilLinkCache"/>s change, so they stay as they are until it is called.
+/// </para>
 /// </summary>
 internal sealed class LayeredAbilLinkCache
 {
@@ -17,7 +20,6 @@ internal sealed class LayeredAbilLinkCache
     // the ids in index order, the first one is index 0. An index that has no id is an empty string
     private string[] _ids = [];
     private Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexById = new Dictionary<string, int>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
-    private int _version = -1;
 
     public LayeredAbilLinkCache(AbilLinkCache baseAbilLinkCache, AbilLinkCache mapAbilLinkCache, AbilLinkCache customAbilLinkCache)
     {
@@ -34,8 +36,6 @@ internal sealed class LayeredAbilLinkCache
     /// </returns>
     public List<string> GetAbilLinkIds()
     {
-        Update();
-
         return [.. _ids];
     }
 
@@ -47,8 +47,6 @@ internal sealed class LayeredAbilLinkCache
     /// <returns><see langword="true"/> if the index has an <c>id</c>; otherwise, <see langword="false"/>.</returns>
     public bool TryGetAbilLinkId(int abilLink, [NotNullWhen(true)] out string? id)
     {
-        Update();
-
         // int.MinValue - FirstIndex would overflow
         if (abilLink >= FirstIndex && abilLink - FirstIndex < _ids.Length && _ids[abilLink - FirstIndex].Length > 0)
         {
@@ -68,29 +66,15 @@ internal sealed class LayeredAbilLinkCache
     /// <returns><see langword="true"/> if the <c>id</c> has an index; otherwise, <see langword="false"/>.</returns>
     public bool TryGetAbilLink(ReadOnlySpan<char> id, out int abilLink)
     {
-        Update();
-
         return _indexById.TryGetValue(id, out abilLink);
     }
 
-    // each cache's version only goes up, so the sum changes whenever any of them does
-    private int GetVersion()
+    /// <summary>
+    /// Works out the indexes again from the entries of the <see cref="AbilLinkCache"/>s, base, then map, then custom.
+    /// Called after the entries of any of them change.
+    /// </summary>
+    public void Rebuild()
     {
-        int version = 0;
-
-        foreach (AbilLinkCache abilLinkCache in _abilLinkCaches)
-            version += abilLinkCache.Version;
-
-        return version;
-    }
-
-    private void Update()
-    {
-        int version = GetVersion();
-
-        if (version == _version)
-            return;
-
         List<string> ids = [];
         Dictionary<string, int> indexById = new(StringComparer.Ordinal);
         HashSet<string> defaultElementNames = new(StringComparer.Ordinal);
@@ -113,6 +97,5 @@ internal sealed class LayeredAbilLinkCache
 
         _ids = [.. ids];
         _indexById = indexById.GetAlternateLookup<ReadOnlySpan<char>>();
-        _version = version;
     }
 }

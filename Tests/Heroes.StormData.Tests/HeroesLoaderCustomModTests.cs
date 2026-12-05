@@ -126,6 +126,60 @@ public sealed class HeroesLoaderCustomModTests
     }
 
     [TestMethod]
+    public void LoadCustomMod_ElementReadBeforeLaterMod_ReturnsElementWithLaterModValues()
+    {
+        // arrange - the element is merged and cached before the second mod is loaded.
+        // it has a parent, so the cached element is a merged copy, not the stored element that the second mod is merged into
+        _heroesLoader.LoadCustomMod(new ManualModLoader("first")
+            .AddElements("""<CUnit default="1" id="AbathurParent"><Speed value="4" /></CUnit>""")
+            .AddElements("""<CUnit id="HeroAbathur" parent="AbathurParent"><LifeMax value="685" /></CUnit>"""));
+        StormXmlElement before = _heroesLoader.StormCatalog.GetElement("Unit", "HeroAbathur");
+
+        // act
+        _heroesLoader.LoadCustomMod(new ManualModLoader("second").AddElements("""<CUnit id="HeroAbathur"><LifeMax value="700" /></CUnit>"""));
+
+        // assert
+        StormXmlElement after = _heroesLoader.StormCatalog.GetElement("Unit", "HeroAbathur");
+        before.Members.GetMember("LifeMax").Value.RawValue.Should().Be("685");
+        after.Should().NotBeSameAs(before);
+        after.Members.GetMember("LifeMax").Value.RawValue.Should().Be("700");
+        after.Members.GetMember("Speed").Value.RawValue.Should().Be("4");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_GameStringParsedBeforeElementLoaded_ParsesWithTheElementAfterwards()
+    {
+        // arrange - the reference to the missing element is cached as not found before the mod is loaded.
+        // the base stormmods are loaded first, as LoadCustomMod would load them (which also refreshes the caches)
+        const string gameString = """<d ref="Effect,AbathurDamage,Amount"/>""";
+        _heroesLoader.LoadStormMods();
+        string before = _heroesLoader.StormCatalog.ParseGameString(gameString).RawText;
+
+        // act
+        _heroesLoader.LoadCustomMod(new ManualModLoader(ModName).AddElements("""<CEffectDamage id="AbathurDamage"><Amount value="10" /></CEffectDamage>"""));
+
+        // assert
+        before.Should().Be("0");
+        _heroesLoader.StormCatalog.ParseGameString(gameString).RawText.Should().Be("10");
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_AbilityElements_AbilLinksHaveIndexesAfterEachLoad()
+    {
+        // arrange
+        _heroesLoader.LoadCustomMod(new ManualModLoader("first").AddElements("""<CAbilEffectTarget id="AbathurFirstAbil" />"""));
+        _heroesLoader.StormCatalog.TryGetAbilLink("AbathurFirstAbil", out int firstAbilLink).Should().BeTrue();
+
+        // act
+        _heroesLoader.LoadCustomMod(new ManualModLoader("second").AddElements("""<CAbilEffectTarget id="AbathurSecondAbil" />"""));
+
+        // assert
+        _heroesLoader.StormCatalog.GetAbilLink("AbathurFirstAbil").Should().Be(firstAbilLink);
+        _heroesLoader.StormCatalog.GetAbilLink("AbathurSecondAbil").Should().BeGreaterThan(firstAbilLink);
+        _heroesLoader.StormCatalog.GetAbilLinkIds().Should().Contain(["AbathurFirstAbil", "AbathurSecondAbil"]);
+    }
+
+    [TestMethod]
     public void LoadCustomMod_Loaded_HasCustomContainerWithAFilePerAddCall()
     {
         // arrange
@@ -346,6 +400,7 @@ public sealed class HeroesLoaderCustomModTests
         // arrange
         ManualModLoader manualModLoader = new ManualModLoader(ModName)
             .AddElements("""<CUnit id="HeroAbathur" />""")
+            .AddElements("""<CAbilEffectTarget id="AbathurAbil" />""")
             .AddGameStrings(["Unit/Name/HeroAbathur=Abathur"], StormLocale.ENUS)
             .AddAssetTexts(["UI/Image=image.dds"])
             .AddAssetFilePaths(["assets/image.dds"])
@@ -360,6 +415,7 @@ public sealed class HeroesLoaderCustomModTests
         // assert
         result.Should().BeTrue();
         _heroesLoader.StormCatalog.ElementExists("Unit", "HeroAbathur").Should().BeFalse();
+        _heroesLoader.StormCatalog.TryGetAbilLink("AbathurAbil", out _).Should().BeFalse();
         _heroesLoader.StormCatalog.GameStringExists("Unit/Name/HeroAbathur").Should().BeFalse();
         _heroesLoader.StormCatalog.AssetStringExists("UI/Image").Should().BeFalse();
         _heroesLoader.StormCatalog.AssetFileExists("assets/image.dds").Should().BeFalse();

@@ -46,11 +46,19 @@ internal abstract class HeroesSourceBase : IHeroesSource
 
     public void LoadStormMods()
     {
-        foreach (IStormMod stormMod in _stormMods)
+        try
         {
-            SourceContainer.AddModContainer(stormMod.ModContainer);
+            foreach (IStormMod stormMod in _stormMods)
+            {
+                SourceContainer.AddModContainer(stormMod.ModContainer);
 
-            stormMod.LoadStormFiles();
+                stormMod.LoadStormFiles();
+            }
+        }
+        finally
+        {
+            // also after a failure, so the caches match what was loaded
+            SourceContainer.LayeredDataStorage.RefreshCaches();
         }
     }
 
@@ -96,12 +104,20 @@ internal abstract class HeroesSourceBase : IHeroesSource
 
         _stormMapMods.AddRange(stormMapModResolver.Resolve(mapRootMod, s2maProperties.MapDependencies));
 
-        // the resolver returns them in load order, dependencies first and the map root last
-        foreach (IStormMod stormMod in _stormMapMods)
+        try
         {
-            SourceContainer.AddModContainer(stormMod.ModContainer);
+            // the resolver returns them in load order, dependencies first and the map root last
+            foreach (IStormMod stormMod in _stormMapMods)
+            {
+                SourceContainer.AddModContainer(stormMod.ModContainer);
 
-            stormMod.LoadStormFiles();
+                stormMod.LoadStormFiles();
+            }
+        }
+        finally
+        {
+            // also after a failure, so the caches match what was loaded
+            SourceContainer.LayeredDataStorage.RefreshCaches();
         }
 
         return true;
@@ -118,7 +134,15 @@ internal abstract class HeroesSourceBase : IHeroesSource
         _stormCustomMods.Add(manualStormMod);
         SourceContainer.AddModContainer(manualStormMod.ModContainer);
 
-        manualStormMod.LoadStormFiles();
+        try
+        {
+            manualStormMod.LoadStormFiles();
+        }
+        finally
+        {
+            // also after a failure, so the caches match what was loaded
+            SourceContainer.LayeredDataStorage.RefreshCaches();
+        }
 
         if (gameStringsLocale is StormLocale locale)
             manualStormMod.LoadStormGameStrings(locale);

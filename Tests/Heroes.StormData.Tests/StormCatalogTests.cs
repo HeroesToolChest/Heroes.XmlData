@@ -2760,6 +2760,9 @@ public sealed class StormCatalogTests
         mapAbilLinkCache.AddId("MapAbility");
 
         _layeredDataStorage.GetDataStorage(StormModType.Custom).AbilLinkCache.AddId("CustomAbility");
+
+        // as the loader does after loading, so the indexes are worked out
+        _layeredDataStorage.RefreshCaches();
     }
 
     // the LevelScalingArray of CHero Muradin, the same shape as in the game data

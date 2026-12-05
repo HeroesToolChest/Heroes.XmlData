@@ -10,7 +10,7 @@ public class MergedStormXmlElementCacheTests
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
 
         // act
-        StormXmlElement? result = cache.GetOrMerge("ChildDamage", "Effect", 0);
+        StormXmlElement? result = cache.GetOrMerge("ChildDamage", "Effect");
 
         // assert
         result.Should().NotBeNull();
@@ -19,14 +19,14 @@ public class MergedStormXmlElementCacheTests
     }
 
     [TestMethod]
-    public void GetOrMerge_SameVersion_ReturnsSameInstance()
+    public void GetOrMerge_CalledTwice_ReturnsSameInstance()
     {
         // arrange
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
 
         // act
-        StormXmlElement? first = cache.GetOrMerge("ChildDamage", "Effect", 3);
-        StormXmlElement? second = cache.GetOrMerge("ChildDamage", "Effect", 3);
+        StormXmlElement? first = cache.GetOrMerge("ChildDamage", "Effect");
+        StormXmlElement? second = cache.GetOrMerge("ChildDamage", "Effect");
 
         // assert
         first.Should().NotBeNull();
@@ -34,43 +34,12 @@ public class MergedStormXmlElementCacheTests
     }
 
     [TestMethod]
-    public void GetOrMerge_VersionChanged_ReturnsNewlyMergedInstance()
-    {
-        // arrange
-        MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
-
-        // act
-        StormXmlElement? first = cache.GetOrMerge("ChildDamage", "Effect", 3);
-        StormXmlElement? second = cache.GetOrMerge("ChildDamage", "Effect", 4);
-
-        // assert
-        first.Should().NotBeNull();
-        second.Should().NotBeNull();
-        second.Should().NotBeSameAs(first);
-    }
-
-    [TestMethod]
-    public void GetOrMerge_VersionChanged_ClearsOtherCachedElements()
-    {
-        // arrange
-        MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
-        StormXmlElement? before = cache.GetOrMerge("ChildDamage", "Effect", 3);
-
-        // act
-        cache.GetOrMerge("ParentDamage", "Effect", 4);
-        StormXmlElement? after = cache.GetOrMerge("ChildDamage", "Effect", 4);
-
-        // assert
-        after.Should().NotBeSameAs(before);
-    }
-
-    [TestMethod]
-    public void GetOrMerge_DataAddedButSameVersion_ReturnsCachedElement()
+    public void GetOrMerge_DataAddedNotCleared_ReturnsCachedElement()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateStorage();
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(layeredDataStorage.Elements));
-        StormXmlElement? before = cache.GetOrMerge("ChildDamage", "Effect", 0);
+        StormXmlElement? before = cache.GetOrMerge("ChildDamage", "Effect");
 
         layeredDataStorage.GetDataStorage(StormModType.Custom).AddElementWithId(
             XmlReaderHelper.GetStormXmlElement(
@@ -82,7 +51,7 @@ public class MergedStormXmlElementCacheTests
             "Effect");
 
         // act
-        StormXmlElement? after = cache.GetOrMerge("ChildDamage", "Effect", 0);
+        StormXmlElement? after = cache.GetOrMerge("ChildDamage", "Effect");
 
         // assert
         after.Should().BeSameAs(before);
@@ -90,12 +59,12 @@ public class MergedStormXmlElementCacheTests
     }
 
     [TestMethod]
-    public void GetOrMerge_NotFoundThenAddedWithNewVersion_ReturnsElement()
+    public void GetOrMerge_NotFoundThenAddedAndCleared_ReturnsElement()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = CreateStorage();
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(layeredDataStorage.Elements));
-        StormXmlElement? before = cache.GetOrMerge("NewDamage", "Effect", 0);
+        StormXmlElement? before = cache.GetOrMerge("NewDamage", "Effect");
 
         layeredDataStorage.GetDataStorage(StormModType.Custom).AddElementWithId(
             XmlReaderHelper.GetStormXmlElement(
@@ -106,14 +75,15 @@ public class MergedStormXmlElementCacheTests
                 """),
             "Effect");
 
-        // act
-        StormXmlElement? sameVersion = cache.GetOrMerge("NewDamage", "Effect", 0);
-        StormXmlElement? newVersion = cache.GetOrMerge("NewDamage", "Effect", 1);
+        // act - the not found is cached until the cache is cleared
+        StormXmlElement? notCleared = cache.GetOrMerge("NewDamage", "Effect");
+        cache.Clear();
+        StormXmlElement? cleared = cache.GetOrMerge("NewDamage", "Effect");
 
         // assert
         before.Should().BeNull();
-        sameVersion.Should().BeNull();
-        newVersion.Should().NotBeNull();
+        notCleared.Should().BeNull();
+        cleared.Should().NotBeNull();
     }
 
     [TestMethod]
@@ -123,8 +93,8 @@ public class MergedStormXmlElementCacheTests
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
 
         // act
-        StormXmlElement? first = cache.GetOrMerge("ChildDamage", "Effect", 0);
-        StormXmlElement? second = cache.GetOrMerge("ChildDamage", "EFFECT", 0);
+        StormXmlElement? first = cache.GetOrMerge("ChildDamage", "Effect");
+        StormXmlElement? second = cache.GetOrMerge("ChildDamage", "EFFECT");
 
         // assert
         first.Should().NotBeNull();
@@ -136,10 +106,10 @@ public class MergedStormXmlElementCacheTests
     {
         // arrange
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
-        cache.GetOrMerge("ChildDamage", "Effect", 0);
+        cache.GetOrMerge("ChildDamage", "Effect");
 
         // act
-        StormXmlElement? result = cache.GetOrMerge("CHILDDAMAGE", "Effect", 0);
+        StormXmlElement? result = cache.GetOrMerge("CHILDDAMAGE", "Effect");
 
         // assert
         result.Should().BeNull();
@@ -150,11 +120,11 @@ public class MergedStormXmlElementCacheTests
     {
         // arrange
         MergedStormXmlElementCache cache = new(new StormXmlElementMerger(CreateStorage().Elements));
-        StormXmlElement? before = cache.GetOrMerge("ChildDamage", "Effect", 0);
+        StormXmlElement? before = cache.GetOrMerge("ChildDamage", "Effect");
 
         // act
         cache.Clear();
-        StormXmlElement? after = cache.GetOrMerge("ChildDamage", "Effect", 0);
+        StormXmlElement? after = cache.GetOrMerge("ChildDamage", "Effect");
 
         // assert
         after.Should().NotBeSameAs(before);
