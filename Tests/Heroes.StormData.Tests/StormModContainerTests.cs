@@ -70,6 +70,61 @@ public sealed class StormModContainerTests
     }
 
     [TestMethod]
+    public void LoadXmlFile_ConstRefersToConstDefinedAfterIt_ElementGetsEvaluatedValueAndConstKeepsItsValue()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+
+        using XmlReader xmlReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <const id="$XalatathShadowMarkOuterDamage" value="/($XalatathShadowMarkInnerDamage 2)" evaluateAsExpression="1" />
+            <const id="$XalatathShadowMarkInnerDamage" value="130" />
+            <CEffectDamage id="XalatathShadowMarkOuterDamage">
+              <Amount value="$XalatathShadowMarkOuterDamage" />
+            </CEffectDamage>
+            """);
+
+        // act
+        stormModContainer.LoadXmlFile(xmlReader, CreateStormFile("EffectData.xml"));
+
+        // assert
+        ElementCache elementCache = GetElementCache(StormModType.Base);
+
+        elementCache.StormXmlElementsByIdByCatalog.Dictionary.Should().ContainKey("Effect")
+            .WhoseValue.Dictionary.Should().ContainKey("XalatathShadowMarkOuterDamage")
+            .WhoseValue.Members["Amount"].Value.RawValue.Should().Be("65");
+
+        // the evaluated value is not stored in the cache
+        elementCache.StormXmlConstElementById.Dictionary.Should().ContainKey("$XalatathShadowMarkOuterDamage")
+            .WhoseValue.Value.Should().Be("/($XalatathShadowMarkInnerDamage 2)");
+    }
+
+    [TestMethod]
+    public void LoadXmlFile_ConstChainDefinedInReverseOrder_ElementGetsEvaluatedValue()
+    {
+        // arrange
+        StormModContainer stormModContainer = new(_sourceContainer, StormModType.Base);
+
+        using XmlReader xmlReader = XmlReaderHelper.CreateXmlReader(
+            """
+            <const id="$Third" value="-($Second 25)" evaluateAsExpression="1" />
+            <const id="$Second" value="*($First 2)" evaluateAsExpression="1" />
+            <const id="$First" value="50" />
+            <CUnit id="Portal">
+              <LifeRegenRate value="-$Third" />
+            </CUnit>
+            """);
+
+        // act
+        stormModContainer.LoadXmlFile(xmlReader, CreateStormFile("UnitData.xml"));
+
+        // assert
+        GetElementCache(StormModType.Base).StormXmlElementsByIdByCatalog.Dictionary.Should().ContainKey("Unit")
+            .WhoseValue.Dictionary.Should().ContainKey("Portal")
+            .WhoseValue.Members["LifeRegenRate"].Value.RawValue.Should().Be("-75");
+    }
+
+    [TestMethod]
     public void LoadXmlFile_ClassElementWithNoId_AddsElementByClassElementName()
     {
         // arrange

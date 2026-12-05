@@ -33,9 +33,10 @@ public sealed class StormXmlConstElement : StormXmlElement
     }
 
     /// <summary>
-    /// Gets the value of the <c>value</c> attribute.
+    /// Gets the value of the <c>value</c> attribute, as it is written.
     /// <para>
-    /// Any constant will have been evaluated and replaced with the actual value, unless the constant could not be evaluated.
+    /// It is not evaluated: an expression (see <see cref="EvaluateAsExpression"/>), such as <c>/($XalatathShadowMarkInnerDamage 2)</c>, is kept as is.
+    /// A const is evaluated where it is used, such as in the attribute value of an element.
     /// </para>
     /// </summary>
     public string Value => Members["value"].Value.RawValue ?? string.Empty;

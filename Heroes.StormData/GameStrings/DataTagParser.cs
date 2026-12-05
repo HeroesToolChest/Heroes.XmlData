@@ -151,8 +151,12 @@ internal sealed class DataTagParser
             {
                 double value = 0;
 
-                if (_layeredElementCache.TryGetFirstStormXmlConstElementById(attributes.ConstId, out StormXmlConstElement? stormXmlConstElement))
-                    value = stormXmlConstElement.GetValueAsDouble();
+                // the const is evaluated here, as consts are stored as they are written. A const that isn't a number is 0
+                if (StormConstant.TryGetValue(_layeredElementCache, attributes.ConstId, out string? constValue) &&
+                    !double.TryParse(constValue, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                {
+                    value = 0;
+                }
 
                 return new ValueScale(Math.Round(value, attributes.Precision));
             }

@@ -33,8 +33,9 @@ internal static class StormPrefixNotation
         }
         else if (firstChar == '$')
         {
-            if (layeredElementCache.TryGetFirstStormXmlConstElementById(expression, out StormXmlConstElement? stormXmlConstElement))
-                return ParseConstValue(stormXmlConstElement.Value);
+            // the const is evaluated here, as consts are stored as they are written
+            if (StormConstant.TryGetValue(layeredElementCache, expression, out string? constValue))
+                return ParseConstValue(constValue);
             else
                 return 0;
         }

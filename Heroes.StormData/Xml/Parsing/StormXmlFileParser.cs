@@ -181,6 +181,9 @@ internal sealed class StormXmlFileParser
         // its index attribute is a value, so it does not make the element an array item
         bool isNonIndexElement = IsNonIndexElementForRootElementType(elementName, rootMember.Name);
 
+        // a const is stored as it is written, its constants are evaluated where it is used
+        bool isConstElement = rootMember.Name.Equals(StormXmlConstants.ConstElementName, StringComparison.Ordinal);
+
         // for self-closing tags like <Element ... />
         bool isEmptyElement = reader.IsEmptyElement;
 
@@ -211,7 +214,7 @@ internal sealed class StormXmlFileParser
                     stormXmlMember.Add(name, value, rootMember);
                 else if (value.Length > 0 && value[0] == '@')
                     stormXmlMember.Add(name, GetAssetTextValue(value), rootMember);
-                else if (value.IndexOf('$') is int indexOfConstant && indexOfConstant >= 0)
+                else if (!isConstElement && value.IndexOf('$') is int indexOfConstant && indexOfConstant >= 0)
                     stormXmlMember.Add(name, ComputeConstantValue(value, indexOfConstant), rootMember);
                 else
                     stormXmlMember.Add(name, value, rootMember);
@@ -263,21 +266,22 @@ internal sealed class StormXmlFileParser
         return stormXmlMember;
     }
 
+    // the value of an attribute of a non-const element, which is where the consts are evaluated
+    // the evaluated consts are not stored, the const elements keep their values as written
     private string ComputeConstantValue(string value, int indexOfConstant)
     {
-        // should be a non-const element
         if (indexOfConstant == 0)
         {
-            if (_layeredElementCache.TryGetFirstStormXmlConstElementById(value, out StormXmlConstElement? stormXmlConstElement))
+            if (StormConstant.TryGetValue(_layeredElementCache, value, out string? constValue))
             {
-                return stormXmlConstElement.Value;
+                return constValue;
             }
         }
         else if (indexOfConstant == 1 && value[0] == '-')
         {
             // a negated constant, e.g. -$ThrallEchooftheElementsStackLossOnDeath
-            if (_layeredElementCache.TryGetFirstStormXmlConstElementById(value.AsSpan(1), out StormXmlConstElement? stormXmlConstElement) &&
-                double.TryParse(stormXmlConstElement.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double constValue))
+            if (StormConstant.TryGetValue(_layeredElementCache, value.AsSpan(1), out string? constText) &&
+                double.TryParse(constText, NumberStyles.Float, CultureInfo.InvariantCulture, out double constValue))
             {
                 // 0 is not written as -0
                 return constValue == 0 ? "0" : (-constValue).ToString(CultureInfo.InvariantCulture);

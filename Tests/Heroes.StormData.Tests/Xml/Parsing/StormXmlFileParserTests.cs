@@ -81,7 +81,7 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
-    public void Parse_ConstWithExpression_ShouldReturnEvaluatedConstElement()
+    public void Parse_ConstWithExpression_ShouldKeepValueAsWritten()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = new();
@@ -110,8 +110,45 @@ public sealed class StormXmlFileParserTests
         constElement.ElementType.Should().Be(StormXmlElementType.Const);
         constElement.Id.Should().Be("$XalatathDarkHeartRitualSecondaryLinkDamage");
         constElement.EvaluateAsExpression.Should().BeTrue();
-        constElement.Value.Should().Be("17.5");
-        constElement.GetValueAsDouble().Should().Be(17.5);
+        constElement.Value.Should().Be("/($XalatathDarkHeartRitualLinkDamage 2)");
+    }
+
+    [TestMethod]
+    public void Parse_AttributeValueIsAConstWithExpression_ShouldReturnEvaluatedValue()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$XalatathDarkHeartRitualLinkDamage" value="35" />
+            """));
+
+        StormXmlConstElement constElement = XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$XalatathDarkHeartRitualSecondaryLinkDamage" value="/($XalatathDarkHeartRitualLinkDamage 2)" evaluateAsExpression="1" />
+            """);
+
+        dataStorage.AddConstElement(constElement);
+
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CEffectDamage id="XalatathDarkHeartRitualSecondaryLinkDamage">
+              <Amount value="$XalatathDarkHeartRitualSecondaryLinkDamage" />
+            </CEffectDamage>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        result[0].Members["Amount"].Value.RawValue.Should().Be("17.5");
+
+        // the evaluated value is not stored in the const
+        constElement.Value.Should().Be("/($XalatathDarkHeartRitualLinkDamage 2)");
     }
 
     [TestMethod]
@@ -119,7 +156,7 @@ public sealed class StormXmlFileParserTests
     [DataRow("0.3", "100", "0.003")] // DiabloBlackSoulstoneMaxHealthPercentageGainPerToken
     [DataRow("1488", "48", "31")] // LucioSoundBarrierShieldPerStack
     [DataRow("200", "6", "33.3333")] // XalatathMarkedResilienceShieldHealthPerStack
-    public void Parse_ConstWithExpression_ShouldReturnFixedPointValue(string dividend, string divisor, string expected)
+    public void Parse_AttributeValueIsAConstWithExpression_ShouldReturnFixedPointValue(string dividend, string divisor, string expected)
     {
         // arrange
         LayeredDataStorage layeredDataStorage = new();
@@ -135,24 +172,29 @@ public sealed class StormXmlFileParserTests
             <const id="$Divisor" value="{divisor}" />
             """));
 
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$Result" value="/($Dividend $Divisor)" evaluateAsExpression="1" />
+            """));
+
         StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
 
         using XmlReader reader = XmlReaderHelper.CreateXmlReader(
             """
-            <const id="$Result" value="/($Dividend $Divisor)" evaluateAsExpression="1" />
+            <CBehaviorBuff id="Result">
+              <Modification value="$Result" />
+            </CBehaviorBuff>
             """);
 
         // act
         List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
 
         // assert
-        StormXmlConstElement constElement = (StormXmlConstElement)result[0];
-
-        constElement.Value.Should().Be(expected);
+        result[0].Members["Modification"].Value.RawValue.Should().Be(expected);
     }
 
     [TestMethod]
-    public void Parse_ConstWithNegateExpression_ShouldRoundDownToFixedPointValue()
+    public void Parse_AttributeValueIsAConstWithNegateExpression_ShouldRoundDownToFixedPointValue()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = new();
@@ -163,20 +205,25 @@ public sealed class StormXmlFileParserTests
             <const id="$TyraelElDruinsMightSlowAmountPos" value="0.3" />
             """));
 
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$TyraelElDruinsMightSlowAmount" value="negate($TyraelElDruinsMightSlowAmountPos)" evaluateAsExpression="1" />
+            """));
+
         StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
 
         using XmlReader reader = XmlReaderHelper.CreateXmlReader(
             """
-            <const id="$TyraelElDruinsMightSlowAmount" value="negate($TyraelElDruinsMightSlowAmountPos)" evaluateAsExpression="1" />
+            <CBehaviorBuff id="TyraelElDruinsMightSlow">
+              <UnifiedMoveSpeedFactor value="$TyraelElDruinsMightSlowAmount" />
+            </CBehaviorBuff>
             """);
 
         // act
         List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
 
         // assert
-        StormXmlConstElement constElement = (StormXmlConstElement)result[0];
-
-        constElement.Value.Should().Be("-0.3");
+        result[0].Members["UnifiedMoveSpeedFactor"].Value.RawValue.Should().Be("-0.3");
     }
 
     [TestMethod]
@@ -253,30 +300,69 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
-    public void Parse_ConstWithNegatedConstantInExpression_ShouldReturnEvaluatedConstElement()
+    public void Parse_AttributeValueIsAConstWithNegatedConstantInExpression_ShouldReturnEvaluatedValue()
     {
         // arrange
         LayeredDataStorage layeredDataStorage = new();
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
 
-        layeredDataStorage.GetDataStorage(StormModType.Base).AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
             """
             <const id="$ArthasArmyOfTheDeadGhoulDecayRate" value="60" />
+            """));
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$ArthasArmyOfTheDeadGhoulLifeDuration" value="/(1200 -$ArthasArmyOfTheDeadGhoulDecayRate)" evaluateAsExpression="1" />
             """));
 
         StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
 
         using XmlReader reader = XmlReaderHelper.CreateXmlReader(
             """
-            <const id="$ArthasArmyOfTheDeadGhoulLifeDuration" value="/(1200 -$ArthasArmyOfTheDeadGhoulDecayRate)" evaluateAsExpression="1" />
+            <CBehaviorBuff id="ArthasArmyOfTheDeadGhoulTimedLife">
+              <Duration value="$ArthasArmyOfTheDeadGhoulLifeDuration" />
+            </CBehaviorBuff>
             """);
 
         // act
         List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
 
         // assert
-        StormXmlConstElement constElement = (StormXmlConstElement)result[0];
+        result[0].Members["Duration"].Value.RawValue.Should().Be("-20");
+    }
 
-        constElement.Value.Should().Be("-20");
+    [TestMethod]
+    public void Parse_ConstsReferToEachOther_ShouldNotThrow()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$First" value="+($Second 1)" evaluateAsExpression="1" />
+            """));
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$Second" value="+($First 1)" evaluateAsExpression="1" />
+            """));
+
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser(layeredDataStorage);
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUnit id="Loop">
+              <LifeMax value="$First" />
+            </CUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        result[0].Members["LifeMax"].Value.TryGetDouble(out _).Should().BeTrue();
     }
 
     [TestMethod]

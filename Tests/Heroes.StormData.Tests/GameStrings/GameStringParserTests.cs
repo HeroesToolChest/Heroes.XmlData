@@ -30,6 +30,36 @@ public sealed class GameStringParserTests
     }
 
     [TestMethod]
+    public void ParseText_HasConstDataRefWithExpression_ReturnsEvaluatedValue()
+    {
+        // arrange
+        string text = "Deals <d const=\"$XalatathShadowMarkOuterDamage\" precision=\"2\"/> damage.";
+
+        SourceContainer sourceContainer = new();
+        LayeredDataStorage layeredDataStorage = sourceContainer.LayeredDataStorage;
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Custom);
+
+        // the const refers to a const that is added after it
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$XalatathShadowMarkOuterDamage" value="/($XalatathShadowMarkInnerDamage 4)" evaluateAsExpression="1" />
+            """));
+
+        dataStorage.AddConstElement(XmlReaderHelper.GetStormXmlConstElement(
+            """
+            <const id="$XalatathShadowMarkInnerDamage" value="130" />
+            """));
+
+        GameStringParser parser = new(layeredDataStorage);
+
+        // act
+        string result = parser.ParseText(text, StormLocale.ENUS);
+
+        // assert
+        result.Should().Be("Deals 32.5 damage.");
+    }
+
+    [TestMethod]
     public void ParseText_CastIntroTimeHasDefaultValue_ParsedGameString()
     {
         // arrange
