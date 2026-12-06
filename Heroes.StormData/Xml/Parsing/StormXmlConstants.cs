@@ -60,10 +60,12 @@ internal sealed class StormXmlConstants
         "AchievementTags",
         "Adaptions",
         "Aliases",
+        "AltSoundtrack",
         "AnimAliases",
         "AnimBrackets",
         "Aspects",
         "AtMaxEvents",
+        "AtMinEvents",
         "AttachProps",
         "BlendTextures",
         "BodySquibs",
@@ -87,6 +89,7 @@ internal sealed class StormXmlConstants
         "DeathCustomData",
         "DeathCustomPriorityList",
         "DeathCustoms",
+        "DecreaseEvents",
         "DefaultCategories",
         "DefaultVariants",
         "DeltaEvents",
@@ -97,6 +100,7 @@ internal sealed class StormXmlConstants
         "DupeFadeOut",
         "DupeThresholdPoints",
         "DurationOverride",
+        "EventDataFootprint",
         "EventDataSound",
         "Events",
         "ExcludedVODefinitions",
@@ -118,6 +122,7 @@ internal sealed class StormXmlConstants
         "HelpGameMechanics",
         "HostedAttaches",
         "ImpactPhysics",
+        "IncreaseEvents",
         "Indices",
         "Instances",
         "InterruptFade",
@@ -214,13 +219,15 @@ internal sealed class StormXmlConstants
     });
 
     // elements that are arrays only inside the given parent elements, e.g. Image is an array in GroupIcon and Wireframe (an image for each team or view)
-    // but a single element directly in CModel or CEmoticon elements, and Rows is an array in CFootprint Layers but a single value in CTextureSheet elements
+    // but a single element directly in CModel or CEmoticon elements, and Rows is an array in CFootprint Layers but a single value in CTextureSheet elements.
+    // Sets (the characters used in those Rows) is a generic name, so it is kept to Layers as well
     public static readonly FrozenDictionary<string, FrozenSet<string>> ElementArraysByParentElement = CreateNameSets(new Dictionary<string, string[]>
     {
         { "Anim", ["ModelOverrides"] },
         { "Image", ["GroupIcon", "Wireframe"] },
         { "Model", ["ModelOverrides"] },
         { "Rows", ["Layers"] },
+        { "Sets", ["Layers"] },
         { "Start", ["LookAtTypes", "Types"] },
         { "Stop", ["LookAtTypes", "Types"] },
         { "Tags", ["Groups", "Lines"] },

@@ -901,6 +901,83 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    public void Parse_FootprintLayersSetsWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - Sets is an array in Layers, a set for each character used in its Rows
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CFootprint id="Footprint8x6CreepSourceBuild">
+              <Layers index="Check" Area="-1,-1,2,2">
+                <Sets Character="x">
+                  <Negative index="NoBuild" value="1" />
+                </Sets>
+                <Sets Character="c">
+                  <Negative index="NoCreep" value="1" />
+                </Sets>
+                <Rows value="xcx" />
+              </Layers>
+            </CFootprint>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray sets = result[0].Members["Layers"].ByIndex["Check"]["Sets"];
+
+        sets.IsArray.Should().BeTrue();
+        sets.GetIndexes().Should().Equal("0", "1");
+        sets.ByIndex[0]["Character"].Value.RawValue.Should().Be("x");
+        sets.ByIndex[0]["Negative"].ByIndex["NoBuild"].Value.RawValue.Should().Be("1");
+        sets.ByIndex[1]["Character"].Value.RawValue.Should().Be("c");
+        sets.ByIndex[1]["Negative"].ByIndex["NoCreep"].Value.RawValue.Should().Be("1");
+    }
+
+    [TestMethod]
+    public void MergeChild_FootprintLayersSetsWithNoIndex_IsAddedAfterTheParentSets()
+    {
+        // arrange - the child's Sets of the same layer is a set of its own, the default's x set is kept
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CFootprint default="1" id="TestFootprintDefault">
+              <Layers index="Check" Area="-1,-1,1,1">
+                <Sets Character="x">
+                  <Negative index="NoBuild" value="1" />
+                </Sets>
+              </Layers>
+            </CFootprint>
+            <CFootprint id="Footprint8x6CreepSourceBuild" parent="TestFootprintDefault">
+              <Layers index="Check" Area="-1,-1,2,2">
+                <Sets Character="c">
+                  <Negative index="NoCreep" value="1" />
+                </Sets>
+              </Layers>
+            </CFootprint>
+            """);
+
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        StormXmlElement element = result[0];
+
+        // act
+        element.MergeChild(result[1]);
+
+        // assert
+        StormXmlArray sets = element.Members["Layers"].ByIndex["Check"]["Sets"];
+
+        sets.IsArray.Should().BeTrue();
+        sets.GetIndexes().Should().Equal("0", "1");
+        sets.ByIndex[0]["Character"].Value.RawValue.Should().Be("x");
+        sets.ByIndex[1]["Character"].Value.RawValue.Should().Be("c");
+        sets.ByIndex[1].ContainsMember("Negative").Should().BeTrue();
+        sets.ByIndex[1]["Negative"].ContainsIndex("NoBuild").Should().BeFalse();
+    }
+
+    [TestMethod]
     [DataRow("Groups")]
     [DataRow("Lines")]
     public void Parse_ConversationTagsWithNoIndex_ShouldReturnEachAsAnArrayItem(string parentElementName)
@@ -1283,6 +1360,73 @@ public sealed class StormXmlFileParserTests
         atMaxEvents.ByIndex[1]["Effect"].Value.RawValue.Should().Be("TalentQuestCompletionDummyModifyUnit");
         atMaxEvents.ByIndex[2].ContainsMember("EventId").Should().BeFalse();
         atMaxEvents.ByIndex[2]["Effect"].Value.RawValue.Should().Be("CrusaderPunishApplySubdueTalentDummyToken");
+    }
+
+    [TestMethod]
+    [DataRow("CBehaviorTokenCounter", "IncreaseEvents")]
+    [DataRow("CBehaviorTokenCounter", "DecreaseEvents")]
+    [DataRow("CBehaviorTokenCounter", "AtMinEvents")]
+    [DataRow("CActorUnit", "EventDataFootprint")]
+    [DataRow("CGameUI", "AltSoundtrack")]
+    public void Parse_ListElementWrittenOnceOrMoreWithNoIndex_ShouldReturnEachAsAnArrayItem(string rootElementName, string elementName)
+    {
+        // arrange - these are lists in the game (written elsewhere with a numeric index or removed), so each one is an item of its own
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            $"""
+            <{rootElementName} id="TestElement">
+              <{elementName} EventId="First" />
+              <{elementName} Effect="Second" />
+            </{rootElementName}>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray items = result[0].Members[elementName];
+
+        items.IsArray.Should().BeTrue();
+        items.GetIndexes().Should().Equal("0", "1");
+        items.ByIndex[0]["EventId"].Value.RawValue.Should().Be("First");
+        items.ByIndex[0].ContainsMember("Effect").Should().BeFalse();
+        items.ByIndex[1]["Effect"].Value.RawValue.Should().Be("Second");
+        items.ByIndex[1].ContainsMember("EventId").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void MergeChild_TokenCounterIncreaseEventsWithNoIndex_IsAddedAfterTheParentEvent()
+    {
+        // arrange - the child's event is an event of its own, not merged into the parent's QuestIncrease event
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CBehaviorTokenCounter default="1" id="StormQuestToken">
+              <IncreaseEvents EventId="QuestIncrease" />
+            </CBehaviorTokenCounter>
+            <CBehaviorTokenCounter id="AlarakSadismToken" parent="StormQuestToken">
+              <IncreaseEvents Effect="AlarakSadismTokenModifiedDummy" />
+            </CBehaviorTokenCounter>
+            """);
+
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        StormXmlElement element = result[0];
+
+        // act
+        element.MergeChild(result[1]);
+
+        // assert
+        StormXmlArray increaseEvents = element.Members["IncreaseEvents"];
+
+        increaseEvents.IsArray.Should().BeTrue();
+        increaseEvents.GetIndexes().Should().Equal("0", "1");
+        increaseEvents.ByIndex[0]["EventId"].Value.RawValue.Should().Be("QuestIncrease");
+        increaseEvents.ByIndex[0].ContainsMember("Effect").Should().BeFalse();
+        increaseEvents.ByIndex[1]["Effect"].Value.RawValue.Should().Be("AlarakSadismTokenModifiedDummy");
+        increaseEvents.ByIndex[1].ContainsMember("EventId").Should().BeFalse();
     }
 
     [TestMethod]
