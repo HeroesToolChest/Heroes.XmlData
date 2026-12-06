@@ -4,11 +4,17 @@ namespace Heroes.StormData.StormMath;
 
 internal static class StormPrefixNotation
 {
+    // Each number in the expression (a literal, such as 0.3, or the value of a const it refers to) is first rounded to its nearest fixed-point step of 1/4096,
+    // as the game stores it, and the calculation is done with those values, e.g. -(0.3 1) is 1229/4096 - 1, which is -2867/4096 (-0.69995). -0.7 as written
+    // would round down to -2868/4096 (-0.7002) instead.
+    // This was checked in game: Yrel's Righteous Hammer and Vindication tooltips match this, and not a calculation with the numbers as written.
+    // The result is not rounded here, the caller rounds it down to a step (see MathHelpers.ToStormFixedValue). Rounding it to a number of decimal places
+    // first would move an exact step to a different one, e.g. -0.300048828125 (-1229/4096) to -0.300049, which rounds down to -1230/4096.
     public static double Compute(LayeredElementCache layeredElementCache, ReadOnlySpan<char> expression)
     {
         try
         {
-            return Math.Round(Evaluate(layeredElementCache, expression), StormCalculator.MaxFractionalDigits, StormCalculator.MaxFractionalMidpointRoundingMode);
+            return Evaluate(layeredElementCache, expression);
         }
         catch (Exception ex)
         {
@@ -16,8 +22,8 @@ internal static class StormPrefixNotation
         }
     }
 
-    // rounds to the same decimal places as the result of Compute, so floor and round are not thrown off by floating-point noise,
-    // e.g. 0.3/0.1 is 2.9999999999999996, which would floor to 2 instead of 3
+    // rounds to 6 decimal places, so floor and round are not thrown off by floating-point noise,
+    // e.g. *(/(1 49) 49) is 0.9999999999999999, which would floor to 0 instead of 1
     private static double RemoveFloatingPointNoise(double value) =>
         Math.Round(value, StormCalculator.MaxFractionalDigits, StormCalculator.MaxFractionalMidpointRoundingMode);
 
@@ -43,7 +49,7 @@ internal static class StormPrefixNotation
         // plain decimals take the fast path, functions are checked before the slower double.TryParse, which is left for other number forms
         if (StormCalculator.TryParseExactDecimal(expression, out double value))
         {
-            return value;
+            return MathHelpers.ToStormFixedLiteralValue(value);
         }
         else if (expression.StartsWith("negate", StringComparison.OrdinalIgnoreCase))
         {
@@ -77,7 +83,7 @@ internal static class StormPrefixNotation
         }
         else if (double.TryParse(expression, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) // other number forms, e.g. 1e5
         {
-            return value;
+            return MathHelpers.ToStormFixedLiteralValue(value);
         }
         else if (firstChar == '-' && expression.Length > 1)
         {
@@ -132,12 +138,13 @@ internal static class StormPrefixNotation
         throw new FormatException("Missing a closing parenthesis.");
     }
 
-    // same result as double.Parse(value, CultureInfo.InvariantCulture), with plain decimals taking the fast path
+    // the value of a const, rounded to its nearest fixed-point step as any number in an expression (a const that is an expression is already a step),
+    // with plain decimals taking the fast path
     private static double ParseConstValue(string value)
     {
         if (StormCalculator.TryParseExactDecimal(value, out double result))
-            return result;
+            return MathHelpers.ToStormFixedLiteralValue(result);
 
-        return double.Parse(value, CultureInfo.InvariantCulture);
+        return MathHelpers.ToStormFixedLiteralValue(double.Parse(value, CultureInfo.InvariantCulture));
     }
 }

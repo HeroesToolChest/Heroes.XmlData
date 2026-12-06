@@ -82,10 +82,15 @@ internal static class MathHelpers
     /// <summary>
     /// Gets the value the game stores for the result of a calculation, such as a <c>const</c> with an expression.
     /// The result is rounded down to a fixed-point step of 1/4096, then written as the shortest decimal that converts back
-    /// (rounding to the nearest step) to that same step. For example, 1.1/33 (0.0333...) is 136/4096, which is 0.0332, and 0.3/100 (0.003) is 12/4096, which is still 0.003.
+    /// (rounding to the nearest step) to that same step. For example, 1.1/33 is 4506/4096 / 33 (0.03333...), which is 136/4096, written as 0.0332.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The numbers in the calculation must already be their stored values (see <see cref="ToStormFixedLiteralValue"/>), as the game calculates with those.
+    /// </para>
+    /// <para>
     /// Numbers that are written as is in the data (not calculated) keep their exact value, so this is only for calculated values.
+    /// </para>
     /// </remarks>
     /// <param name="number">The calculated number.</param>
     /// <returns>The stored value of <paramref name="number"/>.</returns>
@@ -94,8 +99,10 @@ internal static class MathHelpers
         if (!double.IsFinite(number) || Math.Abs(number) >= StormFixedMaxMagnitude)
             return number;
 
-        // rounded down (towards negative infinity), e.g. -0.3 is -1228.8 steps, which is -1229
-        long step = (long)decimal.Floor((decimal)number * StormFixedScale);
+        // rounded down (towards negative infinity), e.g. -0.3 is -1228.8 steps, which is -1229.
+        // This is done in double, as 4096 is a power of 2 and the multiplication is exact. Converting to decimal first would round to 15 significant digits,
+        // which can move an exact step to the one below, e.g. -1000.000244140625 (-4096001/4096) to -1000.00024414063.
+        long step = (long)Math.Floor(number * (double)StormFixedScale);
 
         for (int decimalPlaces = 0; decimalPlaces <= StormFixedMaxDecimalPlaces; decimalPlaces++)
         {

@@ -106,6 +106,8 @@ public sealed class MathHelpersTests
     [DataRow(-0.3, -0.3)] // -1228.8 steps, rounded down to -1229, which -0.3 converts back to
     [DataRow(0.3, 0.2998)] // 1228.8 steps, rounded down to 1228
     [DataRow(1.35, 1.3499)]
+    [DataRow(-0.300048828125, -0.3)] // exactly -1229/4096, stays on that step
+    [DataRow(-1000.000244140625, -1000.0002)] // exactly -4096001/4096, which has more than 15 significant digits, stays on that step
     [DataRow(double.NaN, double.NaN)]
     [DataRow(double.PositiveInfinity, double.PositiveInfinity)]
     [DataRow(1e12, 1e12)] // too large, kept as is

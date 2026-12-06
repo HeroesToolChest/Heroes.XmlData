@@ -180,6 +180,47 @@ public sealed class StormConstantTests
         value.Should().Be(expected);
     }
 
+    // each number is rounded to its nearest step of 1/4096 before the calculation, then the result is rounded down to a step, as checked in game
+    [TestMethod]
+    [DataRow("-(0.3 1)", "-0.7")] // YrelBasicAbilityChannelPercentageScale, 1229/4096 - 1 is -2867/4096, while -0.7 as written would round down to -0.7002
+    [DataRow("*(6.3 2)", "12.6")] // 25805/4096 * 2, while 12.6 as written would round down to 12.5999
+    [DataRow("negate(0.3)", "-0.3")] // -1229/4096, an exact step, is not moved to the step below
+    [DataRow("/(1.1 33)", "0.0332")] // 4506/4096 / 33 is 136.5 steps, rounded down to 136
+    public void TryGetValue_ConstIsAnExpression_RoundsEachNumberToAStepFirst(string expression, string expected)
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddConstElement(layeredDataStorage, StormModType.Base, $"""<const id="$Result" value="{expression}" evaluateAsExpression="1" />""");
+
+        // act
+        StormConstant.TryGetValue(layeredDataStorage.Elements, "$Result", out string? value);
+
+        // assert
+        value.Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void TryGetValue_ExpressionRefersToAnExpressionConst_UsesItsStoredValue()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddConstElement(layeredDataStorage, StormModType.Base, """<const id="$AbathurLocustHealth" value="225" />""");
+        AddConstElement(layeredDataStorage, StormModType.Base, """<const id="$AbathurLocustDecayDuration" value="17" />""");
+        AddConstElement(layeredDataStorage, StormModType.Base, """<const id="$AbathurLocustLifeDecayRate" value="/($AbathurLocustHealth $AbathurLocustDecayDuration)" evaluateAsExpression="1" />""");
+        AddConstElement(layeredDataStorage, StormModType.Base, """<const id="$AbathurLocustBombardDecayModifier" value="0.6" />""");
+        AddConstElement(layeredDataStorage, StormModType.Base, """<const id="$AbathurLocustBombardLifeDecayRate" value="*($AbathurLocustLifeDecayRate $AbathurLocustBombardDecayModifier)" evaluateAsExpression="1" />""");
+
+        // act
+        StormConstant.TryGetValue(layeredDataStorage.Elements, "$AbathurLocustBombardLifeDecayRate", out string? value);
+
+        // assert
+        // 225/17 is stored as 54211/4096 (13.2349), then * 2458/4096 (0.6) is 32531.89 steps, rounded down to 32531.
+        // With 225/17 not stored as a step first, it would be 7.9424
+        value.Should().Be("7.9421");
+    }
+
     [TestMethod]
     public void TryGetValue_ConstIsInMoreThanOneLayer_ReturnsValueOfFirstLayer()
     {
