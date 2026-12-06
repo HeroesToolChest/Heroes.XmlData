@@ -180,6 +180,48 @@ public sealed class HeroesLoaderCustomModTests
     }
 
     [TestMethod]
+    public void StormCatalog_ReadFromManyThreadsAfterLoad_ReturnsTheSameAsOneThread()
+    {
+        // arrange - elements with a parent, so each one is merged and cached the first time it is read
+        const int elementCount = 200;
+
+        ManualModLoader manualModLoader = new ManualModLoader(ModName)
+            .AddElements("""<CEffectDamage default="1" id="AbathurParentDamage"><Kind value="Spell" /></CEffectDamage>""")
+            .AddElements("""<CAbilEffectTarget id="AbathurAbil" />""");
+
+        for (int i = 0; i < elementCount; i++)
+            manualModLoader.AddElements($"""<CEffectDamage id="AbathurDamage{i}" parent="AbathurParentDamage"><Amount value="{i}" /></CEffectDamage>""");
+
+        _heroesLoader.LoadCustomMod(manualModLoader);
+        StormCatalog stormCatalog = _heroesLoader.StormCatalog;
+
+        // act - the threads merge the same elements at the same time, through the element and gamestring methods
+        string[] parsedGameStrings = new string[elementCount * 10];
+        StormXmlElement[] elements = new StormXmlElement[elementCount * 10];
+        int[] abilLinks = new int[elementCount * 10];
+
+        Parallel.For(0, elementCount * 10, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(4, Environment.ProcessorCount) }, i =>
+        {
+            int element = i % elementCount;
+
+            parsedGameStrings[i] = stormCatalog.ParseGameString($"""<d ref="Effect,AbathurDamage{element},Amount*2"/>""").RawText;
+            elements[i] = stormCatalog.GetElement("Effect", $"AbathurDamage{element}");
+            abilLinks[i] = stormCatalog.GetAbilLink("AbathurAbil");
+        });
+
+        // assert
+        for (int i = 0; i < elementCount * 10; i++)
+        {
+            int element = i % elementCount;
+
+            parsedGameStrings[i].Should().Be((element * 2).ToString(CultureInfo.InvariantCulture));
+            elements[i].Should().BeSameAs(stormCatalog.GetElement("Effect", $"AbathurDamage{element}"));
+            elements[i].Members.GetMember("Kind").Value.RawValue.Should().Be("Spell");
+            abilLinks[i].Should().Be(abilLinks[0]);
+        }
+    }
+
+    [TestMethod]
     public void LoadCustomMod_Loaded_HasCustomContainerWithAFilePerAddCall()
     {
         // arrange

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Heroes.StormData.Cache.Elements.Tests;
 
 [TestClass]
@@ -129,6 +131,51 @@ public class MergedStormXmlElementCacheTests
         // assert
         after.Should().NotBeSameAs(before);
         after.Members.GetMember("Amount").Value.RawValue.Should().Be("120");
+    }
+
+    [TestMethod]
+    public void GetOrMerge_ManyThreadsAtTheSameTime_EachElementIsMergedIntoOneInstance()
+    {
+        // arrange - many elements in a few catalogs, so the threads add catalogs and elements at the same time
+        const int elementCount = 300;
+        string[] catalogNames = ["Effect", "Behavior", "Validator"];
+
+        LayeredDataStorage layeredDataStorage = CreateStorage();
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Base);
+
+        for (int i = 0; i < elementCount; i++)
+        {
+            dataStorage.AddElementWithId(
+                XmlReaderHelper.GetStormXmlElement($"""<CEffectDamage id="Damage{i}" parent="ParentDamage"><Amount value="{i}" /></CEffectDamage>"""),
+                catalogNames[i % catalogNames.Length]);
+        }
+
+        MergedStormXmlElementCache cache = new(new StormXmlElementMerger(layeredDataStorage.Elements));
+        ConcurrentDictionary<int, ConcurrentBag<StormXmlElement?>> resultsByElement = new();
+
+        // act - each element is asked for many times, with the catalog name in different casings
+        Parallel.For(0, elementCount * 20, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(4, Environment.ProcessorCount) }, i =>
+        {
+            int element = i % elementCount;
+            string catalogName = catalogNames[element % catalogNames.Length];
+
+            if (i % 2 == 0)
+                catalogName = catalogName.ToUpperInvariant();
+
+            resultsByElement.GetOrAdd(element, _ => []).Add(cache.GetOrMerge($"Damage{element}", catalogName));
+        });
+
+        // assert
+        resultsByElement.Should().HaveCount(elementCount);
+
+        foreach ((int element, ConcurrentBag<StormXmlElement?> results) in resultsByElement)
+        {
+            StormXmlElement? first = results.First();
+
+            first.Should().NotBeNull();
+            first.Members.GetMember("Amount").Value.RawValue.Should().Be(element.ToString(CultureInfo.InvariantCulture));
+            results.Should().AllSatisfy(result => result.Should().BeSameAs(first));
+        }
     }
 
     // Effect,ChildDamage (Amount 120) with parent Effect,ParentDamage (Kind Spell)

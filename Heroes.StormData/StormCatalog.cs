@@ -10,8 +10,13 @@ namespace Heroes.StormData;
 /// so it reflects whatever is currently loaded and changes as the loader loads and unloads data.
 /// </para>
 /// <para>
-/// This class is not thread-safe: looking up an element (and parsing a gamestring, which looks up elements) can add to an internal cache,
-/// so its methods must not be called from more than one thread at the same time, or while the <see cref="HeroesLoader"/> is loading or unloading data.
+/// Its methods can be called from more than one thread at the same time, as long as the <see cref="HeroesLoader"/> is not loading or unloading data at that time:
+/// they only read the loaded data, and the merged elements they cache are added in a thread-safe way.
+/// The loading and unloading change the data that is read, so they must not run at the same time as any of its methods. Load first, then read.
+/// </para>
+/// <para>
+/// An element that has nothing to merge (defined in only one layer, with no <c>parent</c> and no default element) is returned as the stored instance. If it is a custom mod's element,
+/// a later <see cref="HeroesLoader.LoadCustomMod(ManualModLoader)"/> that also defines it merges into that instance, so it changes. Get the element again after a load.
 /// </para>
 /// </remarks>
 public sealed class StormCatalog

@@ -16,6 +16,7 @@ namespace Heroes.StormData;
 /// This class is not thread-safe for loading: the load and unload methods, and the map methods (which may load the depot cache),
 /// must not be called at the same time as each other. The file methods (<see cref="FileExists(string?, string?)"/>, <see cref="GetFile(string, string?)"/>,
 /// <see cref="TryGetFile(string?, string?, out Stream?)"/>, and their overloads) only read from the source, so they can be called from more than one thread.
+/// The <see cref="StormCatalog"/> can also be read from more than one thread, but not while a load or unload method is running.
 /// </para>
 /// <para>
 /// For a CASC source, the caller opens the storage with <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, owns it, and disposes of it.
