@@ -40,10 +40,10 @@ internal class StormXmlElementMerger
     }
 
     // the stored elements must never be merged into, so the parent is cloned first unless it is already a copy.
-    // with no parent, the element (its definitions merged) is returned as is, so it keeps its own copy state.
-    // with a parent, the definitions are merged into it one by one, so a higher data storage's definition is merged after the inherited values (as in the game),
-    // e.g. an index in a custom definition refers to the array with the parent's items, not only to the items of the element's base definition
-    private static StormXmlElement MergeIntoParent(StormXmlElement? parentElement, bool isParentCopy, ElementLayers elementLayers, StormXmlElement stormXmlElement, bool isElementCopy, out bool isCopy)
+    // with no parent, the element is returned as is, so it keeps its own copy state.
+    // with a parent, MergeChild merges the element's definitions into it one by one (as in the game), so an index in a later definition
+    // (from a later stormmod or a higher data storage) refers to the array with the parent's items
+    private static StormXmlElement MergeIntoParent(StormXmlElement? parentElement, bool isParentCopy, StormXmlElement stormXmlElement, bool isElementCopy, out bool isCopy)
     {
         if (parentElement is null)
         {
@@ -54,7 +54,7 @@ internal class StormXmlElementMerger
         if (!isParentCopy)
             parentElement = parentElement.Clone();
 
-        elementLayers.MergeAsChildInto(parentElement);
+        parentElement.MergeChild(stormXmlElement);
 
         isCopy = true;
         return parentElement;
@@ -68,10 +68,7 @@ internal class StormXmlElementMerger
         if (id.IsEmpty)
             return null;
 
-        ElementLayers elementLayers = _layeredElementCache.GetStormXmlElementLayersById(id, catalogName);
-
-        // merged from the data storages, for its parent attribute (and to return when it has no parent)
-        StormXmlElement? stormXmlElement = elementLayers.Merge(out bool isElementCopy);
+        StormXmlElement? stormXmlElement = _layeredElementCache.GetStormXmlElementById(id, catalogName, out bool isElementCopy);
 
         if (stormXmlElement is null)
             return null;
@@ -81,13 +78,13 @@ internal class StormXmlElementMerger
         {
             StormXmlElement? parentElement = Merge(stormXmlElement.Parent, catalogName, out bool isParentCopy);
 
-            return MergeIntoParent(parentElement, isParentCopy, elementLayers, stormXmlElement, isElementCopy, out isCopy);
+            return MergeIntoParent(parentElement, isParentCopy, stormXmlElement, isElementCopy, out isCopy);
         }
 
         // top of the parent chain, so continue with the element-of-no-id
         StormXmlElement? elementOfNoId = MergeUpElementOfNoId(stormXmlElement.ElementName, out bool isElementOfNoIdCopy);
 
-        return MergeIntoParent(elementOfNoId, isElementOfNoIdCopy, elementLayers, stormXmlElement, isElementCopy, out isCopy);
+        return MergeIntoParent(elementOfNoId, isElementOfNoIdCopy, stormXmlElement, isElementCopy, out isCopy);
     }
 
     // elements with no id attribute, merged over the default elements of the classes they derive from
@@ -95,8 +92,7 @@ internal class StormXmlElementMerger
     {
         isCopy = false;
 
-        ElementLayers elementLayers = _layeredElementCache.GetStormXmlElementLayersByClassElement(elementName);
-        StormXmlElement? stormXmlElement = elementLayers.Merge(out bool isElementCopy);
+        StormXmlElement? stormXmlElement = _layeredElementCache.GetStormXmlElementByClassElement(elementName, out bool isElementCopy);
 
         if (stormXmlElement is null)
             return null;
@@ -135,15 +131,13 @@ internal class StormXmlElementMerger
             }
         }
 
-        return MergeIntoParent(merged, isMergedCopy, elementLayers, stormXmlElement, isElementCopy, out isCopy);
+        return MergeIntoParent(merged, isMergedCopy, stormXmlElement, isElementCopy, out isCopy);
     }
 
     // merges a class's default element (if it has one) into the default elements merged so far, as their child
     private void MergeClassDefaultInto(ref StormXmlElement? merged, ref bool isMergedCopy, ReadOnlySpan<char> className)
     {
-        ElementLayers classDefaultLayers = _layeredElementCache.GetStormXmlElementLayersByClassElement(className);
-        StormXmlElement? classDefault = classDefaultLayers.Merge(out bool isClassDefaultCopy);
-
+        StormXmlElement? classDefault = _layeredElementCache.GetStormXmlElementByClassElement(className, out bool isClassDefaultCopy);
         if (classDefault is null)
             return;
 
@@ -154,6 +148,6 @@ internal class StormXmlElementMerger
             return;
         }
 
-        merged = MergeIntoParent(merged, isMergedCopy, classDefaultLayers, classDefault, isClassDefaultCopy, out isMergedCopy);
+        merged = MergeIntoParent(merged, isMergedCopy, classDefault, isClassDefaultCopy, out isMergedCopy);
     }
 }

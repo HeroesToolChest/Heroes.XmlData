@@ -664,6 +664,56 @@ public class StormXmlElementMergerTests
     }
 
     [TestMethod]
+    public void GetMerged_ChildDefinedTwiceInSameLayer_EachDefinitionIsMergedInOrderAfterParent()
+    {
+        // arrange - like two map mods (e.g. a map's dependency and the map) that define the same unit: the second one's index="0" is the parent's item,
+        // not the item the first one added with no index
+        LayeredDataStorage layeredDataStorage = new();
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /><AbilArray Link="Parent1" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Map, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Map2" /><Speed value="2" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Map, """<CUnit id="ChildUnit"><AbilArray index="0" Link="Map0" /></CUnit>""");
+
+        StormXmlElementMerger stormXmlElementMerger = new(layeredDataStorage.Elements);
+
+        // act
+        StormXmlElement? result = stormXmlElementMerger.GetMerged("ChildUnit", "Unit");
+
+        // assert
+        result.Should().NotBeNull();
+        result.Id.Should().Be("ChildUnit");
+        result.Parent.Should().Be("ParentUnit");
+        result.Members["Speed"].Value.GetString().Should().Be("2");
+        GetLinks(result.Members["AbilArray"]).Should().Equal("Map0", "Parent1", "Map2");
+    }
+
+    [TestMethod]
+    public void GetMerged_ChildDefinedTwiceInSameLayer_CanBeMergedAgainWithTheSameResult()
+    {
+        // arrange
+        LayeredDataStorage layeredDataStorage = new();
+
+        StormXmlElement secondDefinition = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit"><AbilArray index="0" Link="Map0" /></CUnit>""");
+
+        AddUnit(layeredDataStorage, StormModType.Base, """<CUnit id="ParentUnit"><AbilArray Link="Parent0" /></CUnit>""");
+        AddUnit(layeredDataStorage, StormModType.Map, """<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Map1" /></CUnit>""");
+        layeredDataStorage.GetDataStorage(StormModType.Map).AddElementWithId(secondDefinition, "Unit");
+
+        // act
+        StormXmlElement? first = new StormXmlElementMerger(layeredDataStorage.Elements).GetMerged("ChildUnit", "Unit");
+        StormXmlElement? second = new StormXmlElementMerger(layeredDataStorage.Elements).GetMerged("ChildUnit", "Unit");
+
+        // assert
+        GetLinks(first!.Members["AbilArray"]).Should().Equal("Map0", "Map1");
+        GetLinks(second!.Members["AbilArray"]).Should().Equal("Map0", "Map1");
+        GetLinks(secondDefinition.Members["AbilArray"]).Should().Equal("Map0");
+        first.StormFiles.Should().HaveCount(3);
+
+        // the data storage's own element is still its definitions merged together, without the parent
+        GetLinks(layeredDataStorage.Elements.GetStormXmlElementById("ChildUnit", "Unit")!.Members["AbilArray"]).Should().Equal("Map0");
+    }
+
+    [TestMethod]
     public void GetMerged_ChildInMapAndCustomLayers_MergesLayersInOrderAfterParent()
     {
         // arrange

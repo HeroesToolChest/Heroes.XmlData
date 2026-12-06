@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Heroes.StormData.Xml.Parsing;
 
 internal sealed class StormXmlFileParser
@@ -159,12 +161,17 @@ internal sealed class StormXmlFileParser
 
     private static bool IsElementArrayForRootElementType(string elementName, string rootElementName)
     {
-        return StormXmlConstants.ElementArraysByRootElementType.TryGetValue(elementName, out string? rootElementType) && rootElementType.Equals(rootElementName, StringComparison.OrdinalIgnoreCase);
+        return StormXmlConstants.ElementArraysByRootElementType.TryGetValue(elementName, out FrozenSet<string>? rootElementTypes) && rootElementTypes.Contains(rootElementName);
+    }
+
+    private static bool IsElementArrayForParentElement(string elementName, string? parentElementName)
+    {
+        return parentElementName is not null && StormXmlConstants.ElementArraysByParentElement.TryGetValue(elementName, out FrozenSet<string>? parentElementNames) && parentElementNames.Contains(parentElementName);
     }
 
     private static bool IsNonIndexElementForRootElementType(string elementName, string rootElementName)
     {
-        return StormXmlConstants.NonIndexElementsByRootElementType.TryGetValue(elementName, out string? rootElementType) && rootElementType.Equals(rootElementName, StringComparison.OrdinalIgnoreCase);
+        return StormXmlConstants.NonIndexElementsByRootElementType.TryGetValue(elementName, out FrozenSet<string>? rootElementTypes) && rootElementTypes.Contains(rootElementName);
     }
 
     private StormXmlMember ParseElement(XmlReader reader, StormXmlMember? rootMember = null, bool resolveValues = true, StormXmlRawElement? rawElement = null, string? parentElementName = null)
@@ -175,7 +182,7 @@ internal sealed class StormXmlFileParser
         StormXmlMember stormXmlMember = new(elementName);
         rootMember ??= stormXmlMember;
 
-        if (elementName.EndsWith("array", StringComparison.OrdinalIgnoreCase) || StormXmlConstants.ElementArrays.Contains(elementName) || IsElementArrayForRootElementType(elementName, rootMember.Name))
+        if (elementName.EndsWith("array", StringComparison.OrdinalIgnoreCase) || StormXmlConstants.ElementArrays.Contains(elementName) || IsElementArrayForRootElementType(elementName, rootMember.Name) || IsElementArrayForParentElement(elementName, parentElementName))
             isArray = true;
 
         // its index attribute is a value, so it does not make the element an array item

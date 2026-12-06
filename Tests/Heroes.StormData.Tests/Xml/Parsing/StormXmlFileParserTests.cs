@@ -841,6 +841,349 @@ public sealed class StormXmlFileParserTests
     }
 
     [TestMethod]
+    [DataRow("GroupIcon")]
+    [DataRow("Wireframe")]
+    public void Parse_GroupIconOrWireframeImageWithNoIndex_ShouldReturnEachAsAnArrayItem(string parentElementName)
+    {
+        // arrange - Image is an array in GroupIcon and Wireframe, an image for each team
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            $"""
+            <CActorUnit id="TownGateL2Parent" parent="TownBaseStructure">
+              <{parentElementName}>
+                <Image value="Assets\Textures\Storm_UI_InGame_TargetInfoPanel_Unit_BoE_Building_Gate_Heaven.dds" />
+                <Image value="Assets\Textures\Storm_UI_InGame_TargetInfoPanel_Unit_BoE_Building_Gate_Hell.dds" />
+              </{parentElementName}>
+            </CActorUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray image = result[0].Members[parentElementName].ByMember["Image"];
+
+        image.IsArray.Should().BeTrue();
+        image.GetIndexes().Should().Equal("0", "1");
+        image.ByIndex[0].Value.RawValue.Should().Be(@"Assets\Textures\Storm_UI_InGame_TargetInfoPanel_Unit_BoE_Building_Gate_Heaven.dds");
+        image.ByIndex[1].Value.RawValue.Should().Be(@"Assets\Textures\Storm_UI_InGame_TargetInfoPanel_Unit_BoE_Building_Gate_Hell.dds");
+    }
+
+    [TestMethod]
+    public void Parse_FootprintLayersRowsWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - Rows is an array in Layers, a row of the footprint for each one
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CFootprint id="Footprint3x3Contour">
+              <Layers index="Place" Area="-1,-1,2,2">
+                <Rows value=".x." />
+                <Rows value="xxx" />
+                <Rows value=".x." />
+              </Layers>
+            </CFootprint>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray rows = result[0].Members["Layers"].ByIndex["Place"]["Rows"];
+
+        rows.IsArray.Should().BeTrue();
+        rows.GetIndexes().Should().Equal("0", "1", "2");
+        rows.ByIndex[0].Value.RawValue.Should().Be(".x.");
+        rows.ByIndex[1].Value.RawValue.Should().Be("xxx");
+        rows.ByIndex[2].Value.RawValue.Should().Be(".x.");
+    }
+
+    [TestMethod]
+    [DataRow("Groups")]
+    [DataRow("Lines")]
+    public void Parse_ConversationTagsWithNoIndex_ShouldReturnEachAsAnArrayItem(string parentElementName)
+    {
+        // arrange - Tags is an array in the Groups and Lines of a conversation
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            $"""
+            <CConversation id="PayloadVO">
+              <{parentElementName}>
+                <Id value="Line00001" />
+                <Tags value="Left" />
+                <Tags value="Observer" />
+              </{parentElementName}>
+            </CConversation>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray tags = result[0].Members[parentElementName].ByIndex[0]["Tags"];
+
+        tags.IsArray.Should().BeTrue();
+        tags.GetIndexes().Should().Equal("0", "1");
+        tags.ByIndex[0].Value.RawValue.Should().Be("Left");
+        tags.ByIndex[1].Value.RawValue.Should().Be("Observer");
+    }
+
+    [TestMethod]
+    public void Parse_RowsAndTagsOutsideTheirArrayParents_ShouldReturnSingleElement()
+    {
+        // arrange - Rows is a single value in CTextureSheet elements and Tags is a single element in CAchievement elements
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CTextureSheet id="TestSheet">
+              <Rows value="4" />
+            </CTextureSheet>
+            <CAchievement id="TestAchievement">
+              <Tags Value="CSTM" Check="Absent" />
+            </CAchievement>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray rows = result[0].Members["Rows"];
+        StormXmlArray tags = result[1].Members["Tags"];
+
+        rows.IsArray.Should().BeFalse();
+        rows.Value.RawValue.Should().Be("4");
+        tags.IsArray.Should().BeFalse();
+        tags.ByMember["Value"].Value.RawValue.Should().Be("CSTM");
+        tags.ByMember["Check"].Value.RawValue.Should().Be("Absent");
+    }
+
+    [TestMethod]
+    public void Parse_CEffectModifyUnitWeaponWithNoIndex_ShouldReturnEachAsAnArrayItemWithItsWeaponValue()
+    {
+        // arrange - Weapon is an array in CEffectModifyUnit elements, the Weapon element inside each item is its value
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CEffectModifyUnit id="ArtanisModifyWeaponCooldown">
+              <Weapon Weapon="HeroArtanis" CooldownOperation="Set" />
+              <Weapon>
+                <Weapon value="HeroArtanisTwinBlades" />
+                <CooldownOperation value="Set" />
+              </Weapon>
+            </CEffectModifyUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray weapon = result[0].Members["Weapon"];
+
+        weapon.IsArray.Should().BeTrue();
+        weapon.GetIndexes().Should().Equal("0", "1");
+        weapon.ByIndex[0]["Weapon"].Value.RawValue.Should().Be("HeroArtanis");
+        weapon.ByIndex[1]["Weapon"].IsArray.Should().BeFalse();
+        weapon.ByIndex[1]["Weapon"].Value.RawValue.Should().Be("HeroArtanisTwinBlades");
+        weapon.ByIndex[1]["CooldownOperation"].Value.RawValue.Should().Be("Set");
+    }
+
+    [TestMethod]
+    public void Parse_CUserInstanceValuesWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - an instance has a value for each field, so its Int, GameLink and Unit values are arrays in CUser elements
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CUser id="TestWaves">
+              <Instances Id="Wave">
+                <Int Int="1">
+                  <Field Id="Count" Index="2" />
+                </Int>
+                <Int Int="2">
+                  <Field Id="Count" Index="1" />
+                </Int>
+                <GameLink GameLink="ZergRoach">
+                  <Field Id="Attacking Units" Index="2" />
+                </GameLink>
+                <GameLink GameLink="ZergHydralisk">
+                  <Field Id="Attacking Units" Index="1" />
+                </GameLink>
+                <Unit Unit="ZergZergling">
+                  <Field Id="Wave 1" />
+                </Unit>
+              </Instances>
+            </CUser>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlMember instance = result[0].Members["Instances"].ByIndex[0];
+
+        instance["Int"].IsArray.Should().BeTrue();
+        instance["Int"].ByIndex[0]["Int"].Value.RawValue.Should().Be("1");
+        instance["Int"].ByIndex[1]["Int"].Value.RawValue.Should().Be("2");
+        instance["GameLink"].IsArray.Should().BeTrue();
+        instance["GameLink"].ByIndex[0]["GameLink"].Value.RawValue.Should().Be("ZergRoach");
+        instance["GameLink"].ByIndex[1]["GameLink"].Value.RawValue.Should().Be("ZergHydralisk");
+        instance["Unit"].IsArray.Should().BeTrue();
+        instance["Unit"].ByIndex[0]["Unit"].Value.RawValue.Should().Be("ZergZergling");
+    }
+
+    [TestMethod]
+    public void Parse_UnitOutsideCUser_ShouldReturnSingleElement()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CHero id="Abathur">
+              <Unit value="HeroAbathur" />
+            </CHero>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray unit = result[0].Members["Unit"];
+
+        unit.IsArray.Should().BeFalse();
+        unit.Value.RawValue.Should().Be("HeroAbathur");
+    }
+
+    [TestMethod]
+    public void Parse_LookAtStartAndStopWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - Start and Stop are arrays in the Types of a look at actor
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CActorLookAt id="TestLookAt">
+              <Types>
+                <Start Group="Head" Weight="0.75" Time="250" />
+                <Start Group="Chest" Weight="0.5" Time="375" />
+                <Stop Group="Head" Weight="1" Time="250" />
+                <Stop Group="Chest" Weight="1" Time="750" />
+              </Types>
+            </CActorLookAt>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray types = result[0].Members["Types"];
+
+        types.ByMember["Start"].IsArray.Should().BeTrue();
+        types.ByMember["Start"].ByIndex[0]["Group"].Value.RawValue.Should().Be("Head");
+        types.ByMember["Start"].ByIndex[1]["Group"].Value.RawValue.Should().Be("Chest");
+        types.ByMember["Stop"].IsArray.Should().BeTrue();
+        types.ByMember["Stop"].ByIndex[1]["Time"].Value.RawValue.Should().Be("750");
+    }
+
+    [TestMethod]
+    public void Parse_StartAndOffsetsOutsideTheirArrayParents_ShouldReturnSingleElement()
+    {
+        // arrange - Start is a single value in CBehaviorCreepSource elements and Offsets is a single value in a CFootprint Shape
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CBehaviorCreepSource id="ZagaraCreepTumorCreepSource">
+              <Start value="Footprint1x1ZagaraCreepSourceStart" />
+            </CBehaviorCreepSource>
+            <CFootprint id="Footprint5x5Contour">
+              <Shape>
+                <Offsets value="-1.5,-2.5;1.5,-2.5" />
+              </Shape>
+            </CFootprint>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray start = result[0].Members["Start"];
+        StormXmlArray offsets = result[1].Members["Shape"].ByMember["Offsets"];
+
+        start.IsArray.Should().BeFalse();
+        start.Value.RawValue.Should().Be("Footprint1x1ZagaraCreepSourceStart");
+        offsets.IsArray.Should().BeFalse();
+        offsets.Value.RawValue.Should().Be("-1.5,-2.5;1.5,-2.5");
+    }
+
+    [TestMethod]
+    public void Parse_PathingProbeOffsetsWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - Offsets is an array in CBehaviorPathingTypeProbes elements
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CBehaviorPathingTypeProbes id="TestProbes">
+              <Offsets OffsetAngle="-50" RelativeFacing="Velocity" OffsetByRadius="1">
+                <OffsetVector Y="-0.3125" />
+              </Offsets>
+              <Offsets RelativeFacing="Velocity" OffsetByRadius="1">
+                <OffsetVector Y="-0.3125" />
+              </Offsets>
+            </CBehaviorPathingTypeProbes>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray offsets = result[0].Members["Offsets"];
+
+        offsets.IsArray.Should().BeTrue();
+        offsets.GetIndexes().Should().Equal("0", "1");
+        offsets.ByIndex[0]["OffsetAngle"].Value.RawValue.Should().Be("-50");
+        offsets.ByIndex[1].ContainsMember("OffsetAngle").Should().BeFalse();
+        offsets.ByIndex[1]["OffsetVector"].ByMember["Y"].Value.RawValue.Should().Be("-0.3125");
+    }
+
+    [TestMethod]
+    public void Parse_ImageWithNoIndexOutsideGroupIconOrWireframe_ShouldReturnSingleElement()
+    {
+        // arrange - Image is only an array in GroupIcon and Wireframe elements
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CActorUnit id="TestActor">
+              <Image value="first.dds" />
+              <Image value="second.dds" />
+              <Portrait>
+                <Image value="portrait.dds" />
+              </Portrait>
+            </CActorUnit>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray image = result[0].Members["Image"];
+        StormXmlArray portraitImage = result[0].Members["Portrait"].ByMember["Image"];
+
+        image.IsArray.Should().BeFalse();
+        image.Value.RawValue.Should().Be("second.dds");
+        portraitImage.IsArray.Should().BeFalse();
+        portraitImage.Value.RawValue.Should().Be("portrait.dds");
+    }
+
+    [TestMethod]
     public void Parse_ArrayIndexDoesNotStartAtZero_ShouldReturnValuesAtTheirIndexes()
     {
         // arrange
@@ -909,6 +1252,105 @@ public sealed class StormXmlFileParserTests
         tooltipAppender.ByIndex[0]["Validator"].Value.GetString().Should().Be("SamuroHasDeflectionTalent");
         tooltipAppender.ByIndex[1]["Validator"].Value.GetString().Should().Be("SamuroHasPressTheAttack");
         tooltipAppender.ByIndex[2]["Validator"].Value.GetString().Should().Be("SamuroHasBlademastersPursuit");
+    }
+
+    [TestMethod]
+    public void Parse_RepeatedListElementWithNoIndex_ShouldReturnEachAsAnArrayItem()
+    {
+        // arrange - AtMaxEvents is a list, so each one is an event of its own rather than merged over the one before it
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CBehaviorTokenCounter id="CrusaderPunishSubdueTalentTokenCounter" parent="StormGenericToken">
+              <AtMaxEvents EventId="QuestComplete" Effect="CrusaderPunishApplySubdueTalentCompletionCarry" />
+              <AtMaxEvents Effect="TalentQuestCompletionDummyModifyUnit" />
+              <AtMaxEvents Effect="CrusaderPunishApplySubdueTalentDummyToken" />
+            </CBehaviorTokenCounter>
+            """);
+
+        // act
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        // assert
+        StormXmlArray atMaxEvents = result[0].Members["AtMaxEvents"];
+
+        atMaxEvents.IsArray.Should().BeTrue();
+        atMaxEvents.GetIndexes().Should().Equal("0", "1", "2");
+        atMaxEvents.ByIndex[0]["EventId"].Value.RawValue.Should().Be("QuestComplete");
+        atMaxEvents.ByIndex[0]["Effect"].Value.RawValue.Should().Be("CrusaderPunishApplySubdueTalentCompletionCarry");
+        atMaxEvents.ByIndex[1].ContainsMember("EventId").Should().BeFalse();
+        atMaxEvents.ByIndex[1]["Effect"].Value.RawValue.Should().Be("TalentQuestCompletionDummyModifyUnit");
+        atMaxEvents.ByIndex[2].ContainsMember("EventId").Should().BeFalse();
+        atMaxEvents.ByIndex[2]["Effect"].Value.RawValue.Should().Be("CrusaderPunishApplySubdueTalentDummyToken");
+    }
+
+    [TestMethod]
+    public void MergeChild_ListElementWithNoIndex_IsAddedAfterTheParentItems()
+    {
+        // arrange
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CActorUnit default="1" id="StormHeroBase">
+              <Aliases value="AnimOverrideReceiverStand" />
+              <Aliases value="_Hero" />
+            </CActorUnit>
+            <CActorUnit id="HeroAlarak" parent="StormHeroBase">
+              <Aliases value="_UsesAdditionalMacGuffin" />
+            </CActorUnit>
+            """);
+
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        StormXmlElement element = result[0];
+
+        // act
+        element.MergeChild(result[1]);
+
+        // assert
+        StormXmlArray aliases = element.Members["Aliases"];
+
+        aliases.IsArray.Should().BeTrue();
+        aliases.GetIndexes().Should().Equal("0", "1", "2");
+        aliases.ByIndex[0].Value.RawValue.Should().Be("AnimOverrideReceiverStand");
+        aliases.ByIndex[1].Value.RawValue.Should().Be("_Hero");
+        aliases.ByIndex[2].Value.RawValue.Should().Be("_UsesAdditionalMacGuffin");
+    }
+
+    [TestMethod]
+    public void MergeChild_ListElementWithNoIndexInParentAndIndexInChild_ChildChangesTheParentItem()
+    {
+        // arrange - the parent's AtMaxEvents has no index, so it is item 0, which the child's index 0 changes
+        StormXmlFileParser stormXmlFileParser = XmlReaderHelper.CreateStormXmlFileParser();
+
+        using XmlReader reader = XmlReaderHelper.CreateXmlReader(
+            """
+            <CBehaviorTokenCounter default="1" id="StormQuestToken">
+              <AtMaxEvents EventId="QuestComplete" />
+            </CBehaviorTokenCounter>
+            <CBehaviorTokenCounter id="ZuljinHeadhunterQuestToken" parent="StormQuestToken">
+              <AtMaxEvents index="0" Effect="ZuljinHeadhunterQuestCompleteSet" />
+              <AtMaxEvents index="1" Effect="ZuljinHeadhunterQuestCompleteDummy" />
+            </CBehaviorTokenCounter>
+            """);
+
+        List<StormXmlElement> result = [.. stormXmlFileParser.Parse(reader, StormFileHelper.CreateStormFile())];
+
+        StormXmlElement element = result[0];
+
+        // act
+        element.MergeChild(result[1]);
+
+        // assert
+        StormXmlArray atMaxEvents = element.Members["AtMaxEvents"];
+
+        atMaxEvents.IsArray.Should().BeTrue();
+        atMaxEvents.GetIndexes().Should().Equal("0", "1");
+        atMaxEvents.ByIndex[0]["EventId"].Value.RawValue.Should().Be("QuestComplete");
+        atMaxEvents.ByIndex[0]["Effect"].Value.RawValue.Should().Be("ZuljinHeadhunterQuestCompleteSet");
+        atMaxEvents.ByIndex[1]["Effect"].Value.RawValue.Should().Be("ZuljinHeadhunterQuestCompleteDummy");
     }
 
     [TestMethod]

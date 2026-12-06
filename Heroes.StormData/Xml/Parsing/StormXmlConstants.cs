@@ -53,42 +53,191 @@ internal sealed class StormXmlConstants
         "TypeDescription", "Unit", "Upgrade", "User", "Validator", "VODefinition", "VoiceLine", "VoiceOver", "VOSound", "Water", "Weapon",
     ];
 
-    // elements that are arrays that don't have the "array" suffix in their name
+    // elements that are arrays that don't have the "array" suffix in their name, in every element (they are lists wherever they are written,
+    // so a repeated element or one with no index adds an item rather than replacing the earlier one)
     public static readonly FrozenSet<string> ElementArrays = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
+        "AchievementTags",
+        "Adaptions",
+        "Aliases",
+        "AnimAliases",
+        "AnimBrackets",
+        "Aspects",
+        "AtMaxEvents",
+        "AttachProps",
+        "BlendTextures",
+        "BodySquibs",
+        "BounceData",
         "Buttons",
+        "CameraMarginAspectAdjust",
+        "CameraShakeAmplitudes",
+        "CameraShakeFrequencies",
         "CardLayouts",
         "CatalogModifications",
+        "Children",
+        "Classes",
+        "CliffSets",
+        "Comments",
         "ConditionalEvents",
+        "Conditions",
+        "CreepHeightClasses",
+        "CreepRates",
+        "CursorEffect",
+        "CustomColors",
+        "DeathCustomData",
+        "DeathCustomPriorityList",
+        "DeathCustoms",
+        "DefaultCategories",
+        "DefaultVariants",
+        "DeltaEvents",
+        "Deltas",
+        "DisplayModel",
+        "Do",
+        "DupeFadeIn",
+        "DupeFadeOut",
+        "DupeThresholdPoints",
         "DurationOverride",
+        "EventDataSound",
+        "Events",
+        "ExcludedVODefinitions",
+        "ExternalAngle",
+        "FacialAnims",
+        "Fields",
+        "FilterResults",
         "Flags",
+        "Flare",
+        "FogFadeIn",
+        "FogFadeOut",
+        "GameCategories",
+        "Groups",
+        "HeaderTable",
+        "HeightCodes",
+        "HeightTests",
+        "HelpControlCategories",
+        "HelpControls",
+        "HelpGameMechanics",
+        "HostedAttaches",
+        "ImpactPhysics",
+        "Indices",
         "Instances",
+        "InterruptFade",
+        "Jumps",
+        "Keys",
+        "Layers",
         "LayoutButtons",
+        "Lines",
+        "ListenerAngleRolloff",
+        "ListenerDistanceRolloff",
+        "LoadingBars",
+        "LoadingScreenHelp",
+        "LookAtTypes",
+        "Macros",
+        "MaxFadeOut",
+        "MinimapRenderPriorityList",
+        "ModelAspectSets",
+        "ModelGroups",
+        "ModelMacroRun",
+        "ModelMaterialPriorityList",
+        "ModelOverrides",
+        "Models",
+        "Modes",
         "Modifications",
+        "MotionPhases",
+        "Movers",
+        "MuteFadeIn",
+        "MuteFadeOut",
+        "ObjectGroupData",
+        "OffsetFadeIn",
+        "OffsetFadeInLocalAlly",
+        "OffsetFadeInNonLocal",
+        "OffsetFadeOut",
+        "OffsetShiftIn",
+        "OffsetShiftOut",
         "On",
+        "OnResponse",
+        "Overlays",
+        "PeriodicDisplayEffect",
+        "PhysicsImpacts",
+        "Preload",
+        "QuestComponents",
         "Remove",
+        "RequiredAnims",
+        "RequiredVODefinitions",
+        "ReverbRolloffPoints",
+        "Rewards",
+        "RewardTable",
+        "RoleScoreValueOverride",
         "RolesMultiClass",
+        "RootItems",
+        "SlaveLayers",
+        "Slots",
+        "SoundQuality",
+        "SpawnOffset",
+        "SubjectResponses",
+        "SuppressGroups",
+        "SustainFade",
+        "SyncPoints",
+        "Targets",
+        "TeamColors",
+        "TerminateEvents",
+        "TexSets",
+        "TextureDeclares",
+        "TextureSwap",
+        "ThresholdPoints",
         "TooltipAppender",
+        "TriggerLibs",
+        "Validators",
+        "ValueTable",
+        "Variations",
+        "VolumeRolloffFadeIn",
+        "VolumeRolloffFadeOut",
+        "VolumeRolloffLocalAllyPoints",
+        "VolumeRolloffNonLocalPoints",
+        "VolumeRolloffPoints",
+        "ZoomTable",
+        "ZoomTableObserver",
     }
     .ToFrozenSet();
 
-    // elements that are arrays only inside a specific root element type, e.g. Cost is an array in CEffectModifyUnit but not in CAbil elements
-    public static readonly FrozenDictionary<string, string> ElementArraysByRootElementType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    // elements that are arrays only inside the given root element types (at any depth), e.g. Cost is an array in CEffectModifyUnit but not in CAbil elements,
+    // and the Int, Fixed, GameLink, Unit, String and Text values of CUser Instances (a value for each field)
+    public static readonly FrozenDictionary<string, FrozenSet<string>> ElementArraysByRootElementType = CreateNameSets(new Dictionary<string, string[]>
     {
-        { "Cost", "CEffectModifyUnit" },
-        { "String", "CUser" },
-        { "Text", "CUser" },
-    }
-    .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        { "Cost", ["CEffectModifyUnit"] },
+        { "Fixed", ["CUser"] },
+        { "GameLink", ["CUser"] },
+        { "Int", ["CUser"] },
+        { "Offsets", ["CBehaviorPathingTypeProbes"] },
+        { "String", ["CUser"] },
+        { "Text", ["CUser"] },
+        { "Unit", ["CUser"] },
+    });
 
-    // elements whose index attribute is a value rather than an array index, only inside a specific root element type,
-    // e.g. <Image Index="5" Width="29" /> in CEmoticon elements is a single element, not item 5 of an array
-    public static readonly FrozenDictionary<string, string> NonIndexElementsByRootElementType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    // elements that are arrays only inside the given parent elements, e.g. Image is an array in GroupIcon and Wireframe (an image for each team or view)
+    // but a single element directly in CModel or CEmoticon elements, and Rows is an array in CFootprint Layers but a single value in CTextureSheet elements
+    public static readonly FrozenDictionary<string, FrozenSet<string>> ElementArraysByParentElement = CreateNameSets(new Dictionary<string, string[]>
     {
-        { "Image", "CEmoticon" },
-        { "RewardIcon", "CTypeDescription" },
-    }
-    .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        { "Anim", ["ModelOverrides"] },
+        { "Image", ["GroupIcon", "Wireframe"] },
+        { "Model", ["ModelOverrides"] },
+        { "Rows", ["Layers"] },
+        { "Start", ["LookAtTypes", "Types"] },
+        { "Stop", ["LookAtTypes", "Types"] },
+        { "Tags", ["Groups", "Lines"] },
+        { "Transition", ["ModelOverrides"] },
+
+        // a root element's direct children have the root element's name as their parent, so this is the Weapon items of CEffectModifyUnit,
+        // not the Weapon value element inside each of them
+        { "Weapon", ["CEffectModifyUnit"] },
+    });
+
+    // elements whose index attribute is a value rather than an array index, only inside the given root element types,
+    // e.g. <Image Index="5" Width="29" /> in CEmoticon elements is a single element, not item 5 of an array
+    public static readonly FrozenDictionary<string, FrozenSet<string>> NonIndexElementsByRootElementType = CreateNameSets(new Dictionary<string, string[]>
+    {
+        { "Image", ["CEmoticon"] },
+        { "RewardIcon", ["CTypeDescription"] },
+    });
 
     // the fields that are an ability link (or an ability command, which starts with the ability link) in every element
     public static readonly FrozenSet<string> AbilLinkFieldNames = new HashSet<string>(StringComparer.Ordinal)
@@ -125,4 +274,10 @@ internal sealed class StormXmlConstants
         ValueAttributeName,
     }
     .ToFrozenSet();
+
+    // an element name to the names (of root element types or parent elements) it applies in, all compared ignoring case
+    private static FrozenDictionary<string, FrozenSet<string>> CreateNameSets(Dictionary<string, string[]> namesByElementName)
+    {
+        return namesByElementName.ToFrozenDictionary(x => x.Key, x => x.Value.ToFrozenSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+    }
 }

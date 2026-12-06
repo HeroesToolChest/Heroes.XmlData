@@ -6,14 +6,21 @@ namespace Heroes.StormData.Xml.Elements;
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
 public class StormXmlElement
 {
-    private readonly List<StormFile> _stormFiles = [];
     private readonly StormXmlMember _stormXmlMembers;
+
+    // the file of this element's own definition (the file of the first definition for a merged element)
+    private readonly StormFile _stormFile;
+
+    // the definitions (as parsed, never changed) merged into this element, in the order they were merged.
+    // null if this element is a definition itself, as parsed and not merged into
+    private List<StormXmlElement>? _definitions;
+
     private string? _id;
 
     internal StormXmlElement(StormXmlMember stormXmlMember, StormFile stormFile)
     {
         _stormXmlMembers = stormXmlMember;
-        _stormFiles.Add(stormFile);
+        _stormFile = stormFile;
 
         Initialize(stormXmlMember);
         InitializeAttributes(stormXmlMember);
@@ -22,7 +29,10 @@ public class StormXmlElement
     private protected StormXmlElement(StormXmlElement other)
     {
         _stormXmlMembers = other._stormXmlMembers.Clone();
-        _stormFiles = [.. other._stormFiles];
+        _stormFile = other._stormFile;
+
+        // a copy is made to be merged into, so it starts with the definitions of the element it is copied from
+        _definitions = other._definitions is null ? [other] : [.. other._definitions];
 
         _id = other._id;
         Parent = other.Parent;
@@ -82,12 +92,12 @@ public class StormXmlElement
     public bool HasParent { get; private set; }
 
     /// <summary>
-    /// Gets a list of <see cref="StormFile"/>s that the element exists in.
+    /// Gets a list of <see cref="StormFile"/>s that the element exists in, one for each of its definitions, in the order they were merged.
     /// <para>
     /// The list will contain more than one item if the element has been merged from multiple <see cref="StormXmlElement"/>s.
     /// </para>
     /// </summary>
-    public IReadOnlyList<StormFile> StormFiles => _stormFiles.AsReadOnly();
+    public IReadOnlyList<StormFile> StormFiles => _definitions is null ? [_stormFile] : [.. _definitions.Select(definition => definition._stormFile)];
 
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private string DebuggerDisplay
@@ -103,6 +113,7 @@ public class StormXmlElement
 
     /// <summary>
     /// Merges a later definition of the same element (from a later file or <c>stormmod</c>, or a higher data storage layer) into this instance.
+    /// If <paramref name="other"/> was merged from more than one definition, each of them is merged in order, as in the game.
     /// <para>
     /// The <c>id</c>, <c>parent</c>, and <c>default</c> attributes that <paramref name="other"/> does not have keep their current values,
     /// so an override that leaves out the <c>parent</c> attribute keeps the element's parent.
@@ -111,11 +122,13 @@ public class StormXmlElement
     /// <param name="other">The later definition of the element to merge into the current instance.</param>
     internal void Merge(StormXmlElement other)
     {
-        Merge(other, isChild: false);
+        MergeDefinitions(other, isChild: false);
     }
 
     /// <summary>
     /// Merges a child element into this instance, which is its parent (or its default element), so the child's values override the inherited ones.
+    /// If <paramref name="child"/> was merged from more than one definition, its first definition is merged as the child, then each of the others in order as a later definition,
+    /// so an <c>index</c> in a later definition refers to the array with the inherited items (as in the game).
     /// <para>
     /// Unlike <see cref="Merge(StormXmlElement)"/>, the <c>id</c>, <c>parent</c>, and <c>default</c> attributes are the child's,
     /// as they are not inherited (a child of a <c>default="1"</c> element is not a default element itself).
@@ -124,7 +137,7 @@ public class StormXmlElement
     /// <param name="child">The child element to merge into the current instance.</param>
     internal void MergeChild(StormXmlElement child)
     {
-        Merge(child, isChild: true);
+        MergeDefinitions(child, isChild: true);
     }
 
     /// <summary>
@@ -150,11 +163,38 @@ public class StormXmlElement
             ElementType = StormXmlElementType.Unknown;
     }
 
-    private void Merge(StormXmlElement other, bool isChild)
+    // merges the definitions of the other element one by one, rather than its members merged from them, as an index in a later definition refers to the items
+    // of what it is merged into (e.g. the parent's items), not only to the items of the definitions before it
+    private void MergeDefinitions(StormXmlElement other, bool isChild)
     {
         if (ReferenceEquals(this, other))
             return;
 
+        // this element is about to change, so its own definition is kept as a copy first
+        if (_definitions is null)
+        {
+            StormXmlElement definition = Clone();
+            definition._definitions = null;
+
+            _definitions = [definition];
+        }
+
+        if (other._definitions is null)
+        {
+            MergeDefinition(other, isChild);
+            _definitions.Add(other);
+            return;
+        }
+
+        for (int i = 0; i < other._definitions.Count; i++)
+        {
+            MergeDefinition(other._definitions[i], isChild && i == 0);
+            _definitions.Add(other._definitions[i]);
+        }
+    }
+
+    private void MergeDefinition(StormXmlElement other, bool isChild)
+    {
         string? previousParent = Parent;
 
         // a non-default element is where ##id## is filled in, so the values a child inherits from it keep its id (e.g. Button/Tooltip/SummonMount
@@ -163,7 +203,6 @@ public class StormXmlElement
             _stormXmlMembers.FixIdTokens(Id);
 
         _stormXmlMembers.Merge(other._stormXmlMembers);
-        _stormFiles.AddRange(other._stormFiles);
 
         // the id, parent, and default attributes are not inherited, so the members keep only the child's.
         // otherwise a later definition merged into this one would read them back (e.g. default="1" of the default element the child was merged into)

@@ -1947,7 +1947,7 @@ public class StormXmlArrayTests
     [TestMethod]
     public void Merge_ItemsWithNoIndexMergedFromAnEarlierMerge_AreStillAddedAfterExistingItems()
     {
-        // arrange - two definitions with items with no index are merged first (such as the same id in one data storage layer)
+        // arrange - two members with items with no index are merged first (such as a non-array element written twice in one definition, which is merged as it is parsed)
         StormXmlMember first = CreateParentWithItems(1, "First");
         StormXmlMember second = CreateParentWithItems(1, "Second");
         first.Merge(second);

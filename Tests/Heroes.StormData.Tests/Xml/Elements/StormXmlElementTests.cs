@@ -625,6 +625,61 @@ public sealed class StormXmlElementTests
     }
 
     [TestMethod]
+    public void MergeChild_ChildMergedFromTwoDefinitions_EachDefinitionIsMergedInOrder()
+    {
+        // arrange - the second definition's index="0" is the parent's item, not the item the first definition added with no index
+        StormXmlElement parentElement = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ParentUnit"><AbilArray Link="Parent0" /><AbilArray Link="Parent1" /></CUnit>""");
+        StormXmlElement childElement = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child2" /></CUnit>""");
+        childElement.Merge(XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit"><AbilArray index="0" Link="Child0" /></CUnit>"""));
+
+        // act
+        parentElement.MergeChild(childElement);
+
+        // assert
+        parentElement.Id.Should().Be("ChildUnit");
+        parentElement.Parent.Should().Be("ParentUnit");
+        GetLinks(parentElement.Members["AbilArray"]).Should().Equal("Child0", "Parent1", "Child2");
+        parentElement.StormFiles.Should().HaveCount(3);
+    }
+
+    [TestMethod]
+    public void Merge_ParsedElement_KeepsItsOwnDefinitionToMergeAgain()
+    {
+        // arrange
+        StormXmlElement childElement = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit" parent="ParentUnit"><AbilArray Link="Child1" /></CUnit>""");
+        childElement.Merge(XmlReaderHelper.GetStormXmlElement("""<CUnit id="ChildUnit"><AbilArray index="0" Link="Child0" /></CUnit>"""));
+
+        StormXmlElement firstParent = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ParentUnit"><AbilArray Link="Parent0" /></CUnit>""");
+        StormXmlElement secondParent = XmlReaderHelper.GetStormXmlElement("""<CUnit id="ParentUnit"><AbilArray Link="Parent0" /></CUnit>""");
+
+        // act
+        firstParent.MergeChild(childElement);
+        secondParent.MergeChild(childElement);
+
+        // assert - the merged element itself is its definitions merged together
+        GetLinks(childElement.Members["AbilArray"]).Should().Equal("Child0");
+        childElement.StormFiles.Should().HaveCount(2);
+        GetLinks(firstParent.Members["AbilArray"]).Should().Equal("Child0", "Child1");
+        GetLinks(secondParent.Members["AbilArray"]).Should().Equal("Child0", "Child1");
+    }
+
+    [TestMethod]
+    public void Merge_OtherMergedFromTwoDefinitions_EachDefinitionIsMergedInOrder()
+    {
+        // arrange - like a map layer (two map mods) merged over the base layer
+        StormXmlElement baseElement = XmlReaderHelper.GetStormXmlElement("""<CUnit id="Unit"><AbilArray Link="Base0" /><AbilArray Link="Base1" /></CUnit>""");
+        StormXmlElement mapElement = XmlReaderHelper.GetStormXmlElement("""<CUnit id="Unit"><AbilArray Link="Map2" /></CUnit>""");
+        mapElement.Merge(XmlReaderHelper.GetStormXmlElement("""<CUnit id="Unit"><AbilArray index="0" Link="Map0" /></CUnit>"""));
+
+        // act
+        baseElement.Merge(mapElement);
+
+        // assert
+        GetLinks(baseElement.Members["AbilArray"]).Should().Equal("Map0", "Base1", "Map2");
+        baseElement.StormFiles.Should().HaveCount(3);
+    }
+
+    [TestMethod]
     public void MergeChild_ChildHasArrayItemsWithNoIndex_ItemsAreAddedAfterParentItems()
     {
         // arrange
@@ -965,5 +1020,11 @@ public sealed class StormXmlElementTests
         defaultElement.HasParent.Should().BeFalse();
         defaultElement.IsDefault.Should().BeFalse();
         defaultElement.Members["Death"].Value.RawValue.Should().Be("Normal");
+    }
+
+    // the Link of each item of an array, in index order (null for an item with no Link)
+    private static List<string?> GetLinks(StormXmlArray array)
+    {
+        return [.. array.GetIndexes().Select(index => array.ByIndex[index].TryGetMember("Link", out StormXmlArray? link) ? link.Value.GetString() : null)];
     }
 }
