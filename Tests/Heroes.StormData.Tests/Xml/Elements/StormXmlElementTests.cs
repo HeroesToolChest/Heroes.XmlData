@@ -539,6 +539,92 @@ public sealed class StormXmlElementTests
     }
 
     [TestMethod]
+    public void Merge_LaterDefinitionSetsSingleMemberByIndexZero_ValueIsUpdated()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CAbilEffectInstant id="Hearthstone">
+              <CastIntroTime value="6" />
+            </CAbilEffectInstant>
+            """);
+
+        StormXmlElement mergingElement = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CAbilEffectInstant id="Hearthstone">
+              <CastIntroTime index="0" value="4.5" />
+            </CAbilEffectInstant>
+            """);
+
+        // act
+        element.Merge(mergingElement);
+
+        // assert
+        element.Members["CastIntroTime"].IsArray.Should().BeFalse();
+        element.Members["CastIntroTime"].Value.RawValue.Should().Be("4.5");
+    }
+
+    [TestMethod]
+    public void MergeChild_ChildSetsSingleMemberByIndexZero_ValueIsUpdated()
+    {
+        // arrange
+        StormXmlElement parentElement = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CAbilEffectInstant default="1" id="StormHearthstone">
+              <CastIntroTime value="6" />
+            </CAbilEffectInstant>
+            """);
+
+        StormXmlElement childElement = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CAbilEffectInstant id="Hearthstone" parent="StormHearthstone">
+              <CastIntroTime index="0" value="4.5" />
+            </CAbilEffectInstant>
+            """);
+
+        // act
+        parentElement.MergeChild(childElement);
+
+        // assert
+        parentElement.Members["CastIntroTime"].IsArray.Should().BeFalse();
+        parentElement.Members["CastIntroTime"].Value.RawValue.Should().Be("4.5");
+    }
+
+    [TestMethod]
+    public void Members_SingleMemberThenSameMemberByIndexZero_ValueIsTheLaterOne()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement(
+            """
+            <CAbilEffectInstant id="Hearthstone">
+              <CastIntroTime value="6" />
+              <CastIntroTime index="0" value="4.5" />
+            </CAbilEffectInstant>
+            """);
+
+        // act
+        StormXmlArray castIntroTime = element.Members["CastIntroTime"];
+
+        // assert
+        castIntroTime.IsArray.Should().BeFalse();
+        castIntroTime.Value.RawValue.Should().Be("4.5");
+    }
+
+    [TestMethod]
+    public void Merge_LaterDefinitionSetsOtherAttributeOfIndexZero_ValueIsKept()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement("""<CAbilEffectInstant id="Hearthstone"><CastIntroTime value="6" /></CAbilEffectInstant>""");
+        StormXmlElement mergingElement = XmlReaderHelper.GetStormXmlElement("""<CAbilEffectInstant id="Hearthstone"><CastIntroTime index="0" Other="1" /></CAbilEffectInstant>""");
+
+        // act
+        element.Merge(mergingElement);
+
+        // assert
+        element.Members["CastIntroTime"].Value.RawValue.Should().Be("6");
+    }
+
+    [TestMethod]
     public void MergeChild_ChildHasArrayItemsWithNoIndex_ItemsAreAddedAfterParentItems()
     {
         // arrange

@@ -346,6 +346,8 @@ public sealed class StormXmlArray
             // the item is replaced by one set by its index
             _unindexedPositions?.Remove(index);
         }
+
+        UpdateSingleValue(index, member);
     }
 
     internal void SetMemberByNamedIndex(string name, StormXmlMember member)
@@ -486,9 +488,24 @@ public sealed class StormXmlArray
     private void MergeMemberByIndex(int index, StormXmlMember otherMember, StormXmlMember rootMember)
     {
         if (index < _stormXmlMembers.Count && _stormXmlMembers[index] is StormXmlMember existingMember)
+        {
             existingMember.Merge(otherMember, rootMember);
+
+            if (otherMember.Value.HasValue)
+                UpdateSingleValue(index, existingMember);
+        }
         else
+        {
             SetMemberByIndex(index, otherMember.Clone(rootMember));
+        }
+    }
+
+    // a single member's value is the value of its only item, so an item set by index="0" (e.g. <CastIntroTime index="0" value="4.5"/>
+    // over an earlier <CastIntroTime value="6"/>) also changes the value
+    private void UpdateSingleValue(int index, StormXmlMember member)
+    {
+        if (!IsArray && index == 0 && member.Value.HasValue)
+            Value = member.Value;
     }
 
     private void MergeMemberByNamedIndex(string namedIndex, StormXmlMember otherMember, StormXmlMember rootMember)
