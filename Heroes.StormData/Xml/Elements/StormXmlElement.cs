@@ -190,6 +190,14 @@ public class StormXmlElement
                 _stormXmlMembers.Add(StormXmlConstants.ParentAttributeName, previousParent, _stormXmlMembers);
             else
                 _stormXmlMembers.Remove(StormXmlConstants.ParentAttributeName);
+
+            // a self-referential parent makes it a child of its earlier definition, so it does not inherit default="1" from it
+            // (e.g. <CLootChest default="1" id="X"> followed by <CLootChest id="X" parent="X"> is a non-default element)
+            if (!other._stormXmlMembers.ContainsMember(StormXmlConstants.DefaultAttributeName))
+            {
+                _stormXmlMembers.Remove(StormXmlConstants.DefaultAttributeName);
+                IsDefault = false;
+            }
         }
     }
 

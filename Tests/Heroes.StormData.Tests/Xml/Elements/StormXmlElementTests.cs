@@ -712,6 +712,8 @@ public sealed class StormXmlElementTests
         element.Parent.Should().Be("LootChestChristmas2018Parent");
         element.Members["id"].Value.RawValue.Should().Be("LootChestChristmas2018Common");
         element.Members["parent"].Value.RawValue.Should().Be("LootChestChristmas2018Parent");
+        element.IsDefault.Should().BeFalse();
+        element.Members.ContainsMember("default").Should().BeFalse();
     }
 
     [TestMethod]
@@ -741,6 +743,23 @@ public sealed class StormXmlElementTests
         element.HasParent.Should().BeFalse();
         element.Members.ContainsMember("parent").Should().BeFalse();
         element.Members["MaxRerolls"].Value.RawValue.Should().Be("3");
+        element.IsDefault.Should().BeFalse();
+        element.Members.ContainsMember("default").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Merge_ElementWithTheSameValueForIdAndParentAndItsOwnDefault_KeepsIsDefault()
+    {
+        // arrange
+        StormXmlElement element = XmlReaderHelper.GetStormXmlElement("""<CLootChest default="1" id="LootChestCommon" parent="LootChestParent" />""");
+        StormXmlElement mergingElement = XmlReaderHelper.GetStormXmlElement("""<CLootChest default="1" id="LootChestCommon" parent="LootChestCommon" />""");
+
+        // act
+        element.Merge(mergingElement);
+
+        // assert
+        element.IsDefault.Should().BeTrue();
+        element.Parent.Should().Be("LootChestParent");
     }
 
     [TestMethod]
