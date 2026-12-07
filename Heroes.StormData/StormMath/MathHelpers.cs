@@ -52,17 +52,24 @@ internal static class MathHelpers
     }
 
     /// <summary>
-    /// Appends the value the game stores for <paramref name="number"/> (see <see cref="ToStormFixedLiteralValue"/>) to <paramref name="builder"/>,
-    /// in <see cref="StormFixedNumberFormat"/> and always in the invariant culture, so the stored value is written exactly, e.g. 0.04 is written as 0.0400390625.
+    /// Gets <paramref name="number"/> as <see cref="AppendInvariantNumber"/> writes it, normalized and in the invariant culture.
     /// </summary>
-    /// <param name="builder">The builder to append to.</param>
+    /// <param name="number">The number.</param>
+    /// <returns>The number as text.</returns>
+    public static string ToInvariantString(double number) => Normalize(number).ToString(NumberFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Gets the value the game stores for <paramref name="number"/> (see <see cref="ToStormFixedLiteralValue"/>), in <see cref="StormFixedNumberFormat"/>
+    /// and always in the invariant culture, so the stored value is written exactly, e.g. 0.04 is 0.0400390625.
+    /// </summary>
     /// <param name="number">The number as written in the data.</param>
-    public static void AppendInvariantStormFixedNumber(ref DefaultInterpolatedStringHandler builder, double number)
+    /// <returns>The stored value as text.</returns>
+    public static string ToInvariantStormFixedString(double number)
     {
         double storedValue = ToStormFixedLiteralValue(number);
 
         // -0 (e.g. from a tiny negative number) would otherwise be written as "-0"
-        AppendInvariant(ref builder, storedValue == 0 ? 0 : storedValue, StormFixedNumberFormat);
+        return (storedValue == 0 ? 0 : storedValue).ToString(StormFixedNumberFormat, CultureInfo.InvariantCulture);
     }
 
     /// <summary>

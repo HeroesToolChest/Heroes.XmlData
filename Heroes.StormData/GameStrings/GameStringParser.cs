@@ -7,11 +7,11 @@ namespace Heroes.StormData.GameStrings;
 /// </summary>
 internal sealed class GameStringParser
 {
-    // the scaling is written as <c val="#ColorGray" value="55.3" precision="0" scaling="0.0400390625">~~0.04~~</c>, the attributes are only written if the unrounded value is known
+    // the scaling is written as <c val="#ColorGray" precision="0" formula="scaled(55.3,0.0400390625)">~~0.04~~</c>,
+    // the attributes are only written if the precision and formula are known
     private const string ScalingTagStart = "<c val=\"#ColorGray\"";
-    private const string ValueAttributeStart = " value=\"";
-    private const string PrecisionAttributeStart = "\" precision=\"";
-    private const string ScalingAttributeStart = "\" scaling=\"";
+    private const string PrecisionAttributeStart = " precision=\"";
+    private const string FormulaAttributeStart = "\" formula=\"";
     private const string AttributeEnd = "\"";
     private const string ScalingStart = ">~~";
     private const string ScalingEnd = "~~</c>";
@@ -83,9 +83,11 @@ internal sealed class GameStringParser
     /// </summary>
     /// <remarks>
     /// The value is what the tooltip shows, in the builder's format. The scaling (~~x~~) is not shown by the game, it is for other tools to read,
-    /// so it is always in the invariant culture. To work out the value at a level, the scaling tag also has the unrounded value (value),
-    /// the decimal places the value is rounded to (precision), and the scaling the game stores (scaling), also in the invariant culture.
-    /// These are only written if the unrounded value is known.
+    /// so it is always in the invariant culture. To work out the value at a level, the scaling tag also has the formula of the data tag's expression (formula)
+    /// and the decimal places its result is rounded to (precision), also in the invariant culture. These are only written if both are known.
+    /// The game scales each number from the data on its own, one level at a time, before working out the expression in decimals. Each scaled number is written
+    /// as <c>scaled(base,scaling)</c>, with the scaling the game stores, and each operation is in parentheses. For example, Lúcio's Sound Barrier is
+    /// <c>scaled(31,0.0400390625)*48</c>: 31 is scaled to the level and then multiplied by 48, which scaling its value (1488) as a whole can't give.
     /// </remarks>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="valueScale">The value and scaling to append.</param>
@@ -102,14 +104,12 @@ internal sealed class GameStringParser
 
         builder.AppendLiteral(ScalingTagStart);
 
-        if (valueScale.UnroundedValue is double unroundedValue && valueScale.Precision is int precision)
+        if (valueScale.Precision is int precision && valueScale.Formula is not null)
         {
-            builder.AppendLiteral(ValueAttributeStart);
-            MathHelpers.AppendInvariantNumber(ref builder, unroundedValue);
             builder.AppendLiteral(PrecisionAttributeStart);
             MathHelpers.AppendInvariantNumber(ref builder, precision);
-            builder.AppendLiteral(ScalingAttributeStart);
-            MathHelpers.AppendInvariantStormFixedNumber(ref builder, scaling);
+            builder.AppendLiteral(FormulaAttributeStart);
+            builder.AppendLiteral(StormFormulaTerm.GetFormula(valueScale.Formula));
             builder.AppendLiteral(AttributeEnd);
         }
 

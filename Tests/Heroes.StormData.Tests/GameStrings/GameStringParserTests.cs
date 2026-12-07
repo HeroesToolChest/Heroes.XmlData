@@ -132,7 +132,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("After <c val=\"#TooltipNumbers\">0.5</c> seconds, deal <c val=\"#TooltipNumbers\">120<c val=\"#ColorGray\" value=\"120\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage to enemy Heroes in an area and Fear them for <c val=\"#TooltipNumbers\">2</c> seconds. While Feared, Heroes are Silenced and are forced to run away from Horrify's center.");
+        parsed.Should().Be("After <c val=\"#TooltipNumbers\">0.5</c> seconds, deal <c val=\"#TooltipNumbers\">120<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(120,0.0400390625)\">~~0.04~~</c></c> damage to enemy Heroes in an area and Fear them for <c val=\"#TooltipNumbers\">2</c> seconds. While Feared, Heroes are Silenced and are forced to run away from Horrify's center.");
     }
 
     [TestMethod]
@@ -230,7 +230,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Rain a small army of Demonic Grunts down on enemies, dealing <c val=\"#TooltipNumbers\">85<c val=\"#ColorGray\" value=\"85\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage per impact. Grunts deal <c val=\"#TooltipNumbers\">39<c val=\"#ColorGray\" value=\"39\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage, have <c val=\"#TooltipNumbers\">750<c val=\"#ColorGray\" value=\"750\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> Health and last up to <c val=\"#TooltipNumbers\">10</c> seconds. When Grunts die they explode, dealing <c val=\"#TooltipNumbers\">40<c val=\"#ColorGray\" value=\"40\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage to nearby enemies, doubled against enemy Heroes.<n/><n/>Usable while Channeling All Shall Burn.");
+        parsed.Should().Be("Rain a small army of Demonic Grunts down on enemies, dealing <c val=\"#TooltipNumbers\">85<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(85,0.0400390625)\">~~0.04~~</c></c> damage per impact. Grunts deal <c val=\"#TooltipNumbers\">39<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(39,0.0400390625)\">~~0.04~~</c></c> damage, have <c val=\"#TooltipNumbers\">750<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(750,0.0400390625)\">~~0.04~~</c></c> Health and last up to <c val=\"#TooltipNumbers\">10</c> seconds. When Grunts die they explode, dealing <c val=\"#TooltipNumbers\">40<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(40,0.0400390625)\">~~0.04~~</c></c> damage to nearby enemies, doubled against enemy Heroes.<n/><n/>Usable while Channeling All Shall Burn.");
     }
 
     [TestMethod]
@@ -493,7 +493,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Increase the damage of Octo-Grab by <c val=\"#TooltipNumbers\">13700%<c val=\"#ColorGray\" value=\"13700\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c>");
+        parsed.Should().Be("Increase the damage of Octo-Grab by <c val=\"#TooltipNumbers\">13700%<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(137,0.0400390625)*100\">~~0.04~~</c></c>");
     }
 
     [TestMethod]
@@ -627,7 +627,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Channel on an allied or destroyed Fort or Keep to replace it with Ragnaros's ultimate form, temporarily gaining new Abilities, having <c val=\"#TooltipNumbers\">3996<c val=\"#ColorGray\" value=\"3996\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> Health that burns away over <c val=\"#TooltipNumbers\">18</c> seconds.<n/><n/>Ragnaros returns to his normal form upon losing all Health in Molten Core.");
+        parsed.Should().Be("Channel on an allied or destroyed Fort or Keep to replace it with Ragnaros's ultimate form, temporarily gaining new Abilities, having <c val=\"#TooltipNumbers\">3996<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(3996,0.0400390625)\">~~0.04~~</c></c> Health that burns away over <c val=\"#TooltipNumbers\">18</c> seconds.<n/><n/>Ragnaros returns to his normal form upon losing all Health in Molten Core.");
     }
 
     [TestMethod]
@@ -670,7 +670,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Deal <c val=\"#TooltipNumbers\">159<c val=\"#ColorGray\" value=\"159\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage to enemies within the target area.");
+        parsed.Should().Be("Deal <c val=\"#TooltipNumbers\">159<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(159,0.0400390625)\">~~0.04~~</c></c> damage to enemies within the target area.");
     }
 
     [TestMethod]
@@ -714,7 +714,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Shields Tyrael for <c val=\"#TooltipNumbers\">336<c val=\"#ColorGray\" value=\"336\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage and nearby allied Heroes and Minions for <c val=\"#TooltipNumbers\">40%</c> as much for <c val=\"#TooltipNumbers\">4</c> seconds.");
+        parsed.Should().Be("Shields Tyrael for <c val=\"#TooltipNumbers\">336<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(336,0.0400390625)\">~~0.04~~</c></c> damage and nearby allied Heroes and Minions for <c val=\"#TooltipNumbers\">40%</c> as much for <c val=\"#TooltipNumbers\">4</c> seconds.");
     }
 
     [TestMethod]
@@ -854,7 +854,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Eject from the Mech, setting it to self-destruct after <c val=\"#TooltipNumbers\">4</c> seconds. Deals <c val=\"#TooltipNumbers\">400<c val=\"#ColorGray\" value=\"400\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> to <c val=\"#TooltipNumbers\">1100<c val=\"#ColorGray\" value=\"1100\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage in a large area, depending on distance from center. Deals <c val=\"#TooltipNumbers\">50%</c> damage against Structures.</n></n><c val=\"FF8000\">Gain <c val=\"#TooltipNumbers\">1%</c> Charge for every <c val=\"#TooltipNumbers\">2</c> seconds spent Basic Attacking, and <c val=\"#TooltipNumbers\">25%</c> Charge per <c val=\"#TooltipNumbers\">100%</c> of Mech Health lost.</c>");
+        parsed.Should().Be("Eject from the Mech, setting it to self-destruct after <c val=\"#TooltipNumbers\">4</c> seconds. Deals <c val=\"#TooltipNumbers\">400<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(1100,0.0400390625)+scaled(-700,0.0400390625)\">~~0.04~~</c></c> to <c val=\"#TooltipNumbers\">1100<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(1100,0.0400390625)\">~~0.04~~</c></c> damage in a large area, depending on distance from center. Deals <c val=\"#TooltipNumbers\">50%</c> damage against Structures.</n></n><c val=\"FF8000\">Gain <c val=\"#TooltipNumbers\">1%</c> Charge for every <c val=\"#TooltipNumbers\">2</c> seconds spent Basic Attacking, and <c val=\"#TooltipNumbers\">25%</c> Charge per <c val=\"#TooltipNumbers\">100%</c> of Mech Health lost.</c>");
     }
 
     [TestMethod]
@@ -915,7 +915,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Transform for <c val=\"#TooltipNumbers\">20</c> seconds, gaining <c val=\"#TooltipNumbers\">1000<c val=\"#ColorGray\" value=\"1000\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> Health.");
+        parsed.Should().Be("Transform for <c val=\"#TooltipNumbers\">20</c> seconds, gaining <c val=\"#TooltipNumbers\">1000<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(1000,0.0400390625)\">~~0.04~~</c></c> Health.");
     }
 
     [TestMethod]
@@ -970,7 +970,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("While at or below <c val=\"#TooltipNumbers\">50</c> Brew, gain <c val=\"#TooltipNumbers\">20%</c> Movement Speed. While at or above <c val=\"#TooltipNumbers\">50</c> Brew, regenerate an additional <c val=\"#TooltipNumbers\">18<c val=\"#ColorGray\" value=\"18\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> Health per second.");
+        parsed.Should().Be("While at or below <c val=\"#TooltipNumbers\">50</c> Brew, gain <c val=\"#TooltipNumbers\">20%</c> Movement Speed. While at or above <c val=\"#TooltipNumbers\">50</c> Brew, regenerate an additional <c val=\"#TooltipNumbers\">18<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(18,0.0400390625)\">~~0.04~~</c></c> Health per second.");
     }
 
     [TestMethod]
@@ -1177,7 +1177,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Launch a grenade that explodes at the end of its path or upon hitting an enemy, dealing <c val=\"#TooltipNumbers\">124<c val=\"#ColorGray\" value=\"124\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage to nearby enemies. Grenades can ricochet off of terrain. Deals <c val=\"#TooltipNumbers\">50%</c> less damage to Structures.<n/><n/>Stores up to <c val=\"#TooltipNumbers\">4</c> charges. Frag Launcher's cooldown replenishes all charges at the same time.");
+        parsed.Should().Be("Launch a grenade that explodes at the end of its path or upon hitting an enemy, dealing <c val=\"#TooltipNumbers\">124<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(124,0.0400390625)\">~~0.04~~</c></c> damage to nearby enemies. Grenades can ricochet off of terrain. Deals <c val=\"#TooltipNumbers\">50%</c> less damage to Structures.<n/><n/>Stores up to <c val=\"#TooltipNumbers\">4</c> charges. Frag Launcher's cooldown replenishes all charges at the same time.");
     }
 
     [TestMethod]
@@ -1707,7 +1707,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Activate to make Arthas's next Basic Attack strike immediately and deal <c val=\"#TooltipNumbers\">99<c val=\"#ColorGray\" value=\"99\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> increased damage. Dealing damage restores <c val=\"#TooltipNumbers\">30</c> Mana.");
+        parsed.Should().Be("Activate to make Arthas's next Basic Attack strike immediately and deal <c val=\"#TooltipNumbers\">99<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(99,0.0400390625)\">~~0.04~~</c></c> increased damage. Dealing damage restores <c val=\"#TooltipNumbers\">30</c> Mana.");
     }
 
     [TestMethod]
@@ -1820,7 +1820,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Deal <c val=\"#TooltipNumbers\">135<c val=\"#ColorGray\" value=\"135\" precision=\"0\" scaling=\"0.050048828125\">~~0.05~~</c></c> damage to enemies in the area.");
+        parsed.Should().Be("Deal <c val=\"#TooltipNumbers\">135<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(135,0.050048828125)\">~~0.05~~</c></c> damage to enemies in the area.");
     }
 
     [TestMethod]
@@ -2016,7 +2016,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Activate to swing the Hammer of Twilight, dealing <c val=\"#TooltipNumbers\">150<c val=\"#ColorGray\" value=\"150\" precision=\"0\" scaling=\"0.044921875\">~~0.045~~</c></c> damage, pushing enemies away, and Stunning them for <c val=\"#TooltipNumbers\">0.75</c> seconds.<n/><n/><c val=\"#AbilityPassive\">Passive:</c> Cho's Basic Attacks deal <c val=\"#TooltipNumbers\">25%</c> increased damage.");
+        parsed.Should().Be("Activate to swing the Hammer of Twilight, dealing <c val=\"#TooltipNumbers\">150<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(150,0.044921875)\">~~0.045~~</c></c> damage, pushing enemies away, and Stunning them for <c val=\"#TooltipNumbers\">0.75</c> seconds.<n/><n/><c val=\"#AbilityPassive\">Passive:</c> Cho's Basic Attacks deal <c val=\"#TooltipNumbers\">25%</c> increased damage.");
     }
 
     [TestMethod]
@@ -2457,7 +2457,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Basic Attacks against enemy Heroes afflicted by Shadow Mark grant a <c val=\"#TooltipNumbers\">160<c val=\"#ColorGray\" value=\"160\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> point Shield that rapidly decays.");
+        parsed.Should().Be("Basic Attacks against enemy Heroes afflicted by Shadow Mark grant a <c val=\"#TooltipNumbers\">160<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(32,0.0400390625)*5\">~~0.04~~</c></c> point Shield that rapidly decays.");
     }
 
     [TestMethod]
@@ -2646,7 +2646,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, StormLocale.ENUS);
 
         // assert
-        parsed.Should().Be("Channel a powerful Void Orb that grows over time until reaching maximum size after <c val=\"#TooltipNumbers\">2</c> seconds. Recast to launch the Orb early.<n/><n/>Enemies that come into contact with the Orb take <c val=\"#TooltipNumbers\">81<c val=\"#ColorGray\" value=\"81.25\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage and are Blinded for <S val=\"StandardTooltipDetails\">1</S> second.<n/><n/>When the Orb reaches the end of its path, it detonates in a large explosion, dealing <c val=\"#TooltipNumbers\">320<c val=\"#ColorGray\" value=\"320\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> damage.<n/><n/>Charging up this Ability increases its contact damage up to <c val=\"#TooltipNumbers\">146<c val=\"#ColorGray\" value=\"146.185\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c> and its explosion damage up to <c val=\"#TooltipNumbers\">671<c val=\"#ColorGray\" value=\"670.592\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c></c>.<n/><n/><S val=\"TooltipSubscript\">Contact damage is dealt every 0.25 seconds.</S>");
+        parsed.Should().Be("Channel a powerful Void Orb that grows over time until reaching maximum size after <c val=\"#TooltipNumbers\">2</c> seconds. Recast to launch the Orb early.<n/><n/>Enemies that come into contact with the Orb take <c val=\"#TooltipNumbers\">81<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(81.25,0.0400390625)\">~~0.04~~</c></c> damage and are Blinded for <S val=\"StandardTooltipDetails\">1</S> second.<n/><n/>When the Orb reaches the end of its path, it detonates in a large explosion, dealing <c val=\"#TooltipNumbers\">320<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(320,0.0400390625)\">~~0.04~~</c></c> damage.<n/><n/>Charging up this Ability increases its contact damage up to <c val=\"#TooltipNumbers\">146<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(81.25,0.0400390625)+(scaled(81.25,0.0400390625)*(0.0222*36))\">~~0.04~~</c></c> and its explosion damage up to <c val=\"#TooltipNumbers\">671<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(320,0.0400390625)+(scaled(320,0.0400390625)*(0.0332*33))\">~~0.04~~</c></c>.<n/><n/><S val=\"TooltipSubscript\">Contact damage is dealt every 0.25 seconds.</S>");
     }
 
     [TestMethod]
@@ -2666,7 +2666,7 @@ public sealed class GameStringParserTests
         string parsed = parser.ParseText(text, stormLocale);
 
         // assert
-        parsed.Should().Be($"deals <c val=\"#TooltipNumbers\">{expectedValue}<c val=\"#ColorGray\" value=\"3.75\" precision=\"2\" scaling=\"0.044921875\">~~0.045~~</c></c> damage");
+        parsed.Should().Be($"deals <c val=\"#TooltipNumbers\">{expectedValue}<c val=\"#ColorGray\" precision=\"2\" formula=\"scaled(2.5,0.044921875)*1.5\">~~0.045~~</c></c> damage");
     }
 
     [TestMethod]
@@ -2776,23 +2776,89 @@ public sealed class GameStringParserTests
     }
 
     [TestMethod]
-    public void AppendValue_ValueHasUnroundedValue_WritesAttributesForTheLevelCalculation()
+    public void AppendValue_ValueHasPrecisionAndFormula_WritesAttributesForTheLevelCalculation()
     {
         // act
-        string result = AppendValue(new ValueScale(111, 0.04, 110.6, 0));
+        string result = AppendValue(new ValueScale(111, 0.04, 0, "scaled(110.6,0.0400390625)"));
 
         // assert
-        result.Should().Be("111<c val=\"#ColorGray\" value=\"110.6\" precision=\"0\" scaling=\"0.0400390625\">~~0.04~~</c>");
+        result.Should().Be("111<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(110.6,0.0400390625)\">~~0.04~~</c>");
     }
 
     [TestMethod]
-    public void AppendValue_ValueHasUnroundedValueAndIsPercent_WritesPercentBeforeScaling()
+    public void AppendValue_ValueHasPrecisionButNoFormula_WritesNoAttributes()
     {
         // act
-        string result = AppendValue(new ValueScale(30, 0.05, 30.24, 0), isPercent: true);
+        string result = AppendValue(new ValueScale(111, 0.04, 0, null));
 
         // assert
-        result.Should().Be("30%<c val=\"#ColorGray\" value=\"30.24\" precision=\"0\" scaling=\"0.050048828125\">~~0.05~~</c>");
+        result.Should().Be("111<c val=\"#ColorGray\">~~0.04~~</c>");
+    }
+
+    [TestMethod]
+    public void AppendValue_ValueHasFormula_WritesFormulaWithoutTheOuterParentheses()
+    {
+        // act
+        string result = AppendValue(new ValueScale(1488, 0.04, 0, "(scaled(31,0.0400390625)*48)"));
+
+        // assert
+        result.Should().Be("1488<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(31,0.0400390625)*48\">~~0.04~~</c>");
+    }
+
+    [TestMethod]
+    public void ParseText_LucioSoundBarrierShieldIsAScaledValueTimesStacks_FormulaScalesTheValueBeforeMultiplying()
+    {
+        // arrange
+        string text = "gain a <c val=\"#TooltipNumbers\"><d ref=\"Behavior,LucioSoundBarrierShield,DamageResponse.ModifyLimit*Behavior,LucioSoundBarrierShield,MaxStackCount\"/></c> point Shield";
+
+        SourceContainer sourceContainer = new();
+        LayeredDataStorage layeredDataStorage = sourceContainer.LayeredDataStorage;
+        DataStorage dataStorage = layeredDataStorage.GetDataStorage(StormModType.Custom);
+
+        dataStorage.AddBaseClassCatalogName(CreateBaseElement("CBehaviorBuff"), "Behavior");
+
+        dataStorage.AddElementWithId(
+            XmlReaderHelper.GetStormXmlElement(
+                """
+                <CBehaviorBuff id="LucioSoundBarrierShield">
+                  <MaxStackCount value="48" />
+                  <DamageResponse ModifyLimit="31" />
+                </CBehaviorBuff>
+                """,
+                layeredDataStorage),
+            "Behavior");
+        dataStorage.AddLevelScalingElementValue(XmlReaderHelper.GetStormXmlElement(
+            """
+            <CHero>
+              <LevelScalingArray>
+                <Modifications>
+                  <Catalog value="Behavior" />
+                  <Entry value="LucioSoundBarrierShield" />
+                  <Field value="DamageResponse.ModifyLimit" />
+                  <Value value="0.040000" />
+                </Modifications>
+              </LevelScalingArray>
+            </CHero>
+            """).Members.GetMember("LevelScalingArray"));
+
+        GameStringParser parser = new(layeredDataStorage);
+
+        // act
+        // the game scales the 31 to the level and then multiplies it by 48 stacks, so scaling 1488 as a whole gives one too many at level 30 (4832, not 4831)
+        string parsed = parser.ParseText(text, StormLocale.ENUS);
+
+        // assert
+        parsed.Should().Be("gain a <c val=\"#TooltipNumbers\">1488<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(31,0.0400390625)*48\">~~0.04~~</c></c> point Shield");
+    }
+
+    [TestMethod]
+    public void AppendValue_ValueHasFormulaAndIsPercent_WritesPercentBeforeScaling()
+    {
+        // act
+        string result = AppendValue(new ValueScale(30, 0.05, 0, "scaled(30.24,0.050048828125)"), isPercent: true);
+
+        // assert
+        result.Should().Be("30%<c val=\"#ColorGray\" precision=\"0\" formula=\"scaled(30.24,0.050048828125)\">~~0.05~~</c>");
     }
 
     [TestMethod]
@@ -2802,10 +2868,10 @@ public sealed class GameStringParserTests
         DefaultInterpolatedStringHandler builder = new(0, 0, CultureInfo.GetCultureInfo("de-DE"));
 
         // act
-        GameStringParser.AppendValue(ref builder, new ValueScale(1.25, 0.035, 1.2468, 2), false);
+        GameStringParser.AppendValue(ref builder, new ValueScale(1.25, 0.035, 2, "(scaled(0.5,0.034912109375)*2.4936)"), false);
 
         // assert
-        builder.ToStringAndClear().Should().Be("1,25<c val=\"#ColorGray\" value=\"1.2468\" precision=\"2\" scaling=\"0.034912109375\">~~0.035~~</c>");
+        builder.ToStringAndClear().Should().Be("1,25<c val=\"#ColorGray\" precision=\"2\" formula=\"scaled(0.5,0.034912109375)*2.4936\">~~0.035~~</c>");
     }
 
     [TestMethod]

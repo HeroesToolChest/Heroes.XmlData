@@ -37,19 +37,31 @@ internal readonly struct ValueScale
     }
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="ValueScale"/> struct, for a value worked out from an expression that scales per level.
+    /// </summary>
+    /// <param name="value">The value. It is limited to <see cref="MaxValueSize"/>, either sign.</param>
+    /// <param name="scaling">The per-level increase of the whole expression at level 1, e.g. 0.04. It is limited to <see cref="MaxScalingSize"/>, either sign.</param>
+    /// <param name="formula">The formula of the expression, with each operation in parentheses (see <see cref="StormFormulaTerm.Text"/>).</param>
+    public ValueScale(double value, double scaling, string? formula)
+        : this(value, scaling)
+    {
+        Formula = formula;
+    }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ValueScale"/> struct, for a scaling value that was rounded for the tooltip.
-    /// The value from before the rounding is kept, since it is needed to work out the value at a level.
+    /// The precision and formula are kept, since they are needed to work out the value at a level.
     /// </summary>
     /// <param name="value">The value rounded to <paramref name="precision"/>, as the tooltip shows it. It is limited to <see cref="MaxValueSize"/>, either sign.</param>
     /// <param name="scaling">The per-level increase, e.g. 0.04. It is limited to <see cref="MaxScalingSize"/>, either sign.</param>
-    /// <param name="unroundedValue">The value before it was rounded to <paramref name="precision"/>. It is limited to <see cref="MaxValueSize"/>, either sign.</param>
     /// <param name="precision">The number of decimal places the value is rounded to.</param>
-    public ValueScale(double value, double scaling, double unroundedValue, int precision)
+    /// <param name="formula">The formula of the value's expression, if it is known (see <see cref="StormFormulaTerm.Text"/>).</param>
+    public ValueScale(double value, double scaling, int precision, string? formula)
     {
         Value = ClampValue(value);
         Scaling = ClampScaling(scaling);
-        UnroundedValue = ClampValue(unroundedValue);
         Precision = precision;
+        Formula = formula;
     }
 
     /// <summary>
@@ -63,14 +75,15 @@ internal readonly struct ValueScale
     public double? Scaling { get; }
 
     /// <summary>
-    /// Gets the value before it was rounded to <see cref="Precision"/>, if it is known.
-    /// </summary>
-    public double? UnroundedValue { get; }
-
-    /// <summary>
     /// Gets the number of decimal places <see cref="Value"/> is rounded to, if it is known.
     /// </summary>
     public int? Precision { get; }
+
+    /// <summary>
+    /// Gets the formula that works out the value at a level, if it is known, e.g. <c>(scaled(31,0.0400390625)*48)</c>.
+    /// Each operation is in parentheses, including the outermost one (see <see cref="StormFormulaTerm.GetFormula(string)"/>).
+    /// </summary>
+    public string? Formula { get; }
 
     /// <summary>
     /// Limits <paramref name="value"/> to <see cref="MaxValueSize"/>, either sign, with -0 turned into 0.

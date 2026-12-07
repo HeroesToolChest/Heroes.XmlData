@@ -44,6 +44,104 @@ public sealed class StormCalculatorTests
         result.Should().Be(expected);
     }
 
+    // the formula is worked out by a calculator with operator precedence (DataTable), so it has to have the game's order written in its parentheses
+    [TestMethod]
+    [DataRow(100, "(12 + 6.000000) * (0.1875 + 0.062500) - (12 * 0.1875) / (12 * 0.1875) * 100")]
+    [DataRow(50, "17 / 34 * 100")]
+    [DataRow(70, "(57.8 / 34) * 100 - 100")]
+    [DataRow(40, "-100*(1-1.400000)")]
+    [DataRow(-100, "--100")]
+    [DataRow(15, "-100*(-0.15)")]
+    [DataRow(150, "-100 * (0.225/(-0.15))")]
+    [DataRow(40, "(1+(-0.6)*100)")]
+    [DataRow(30, "-(-0.6-(-0.3))*100")]
+    [DataRow(70, "- (-0.7*100)")]
+    [DataRow(-0.5, "-0.5")]
+    [DataRow(0, "0")]
+    [DataRow(100, "1+0*100")]
+    [DataRow(100, "(1+0*100)")]
+    [DataRow(60, "((5) + (3) / 5 - 1) * 100")]
+    [DataRow(5, "(30/20)-1*10)")]
+    [DataRow(60, "(1-(-60))*-1")]
+    [DataRow(9, "--100*(-0.09)")]
+    [DataRow(10, "5*/-+5")]
+    [DataRow(0, "*+/-5+5")]
+    [DataRow(1.5, ".0625 *24")]
+    [DataRow(40, " 100 * (-(-0.4)) ")]
+    [DataRow(20, "-(-(30)-(-10.000000)")]
+    [DataRow(60, " 100(100*(-0.4))")]
+    [DataRow(0.5, "+(0.5)")]
+    [DataRow(10, "10/0")]
+    public void ComputeFormula_ValidExpressions_FormulaGivesTheSameValueWithOperatorPrecedence(double expected, string expression)
+    {
+        // arrange
+        // act
+        StormFormulaTerm result = StormCalculator.ComputeFormula(expression, []);
+
+        // assert
+        double formulaValue = Convert.ToDouble(new DataTable().Compute(result.Text, null), CultureInfo.InvariantCulture);
+
+        formulaValue.Should().BeApproximately(expected, 0.000001, "the formula is {0}", result.Text);
+        result.Value.Should().BeApproximately(expected, 0.000001);
+    }
+
+    [TestMethod]
+    public void ComputeFormula_ScaledValueTimesNumber_WritesTheOperationInParentheses()
+    {
+        // arrange
+        StormFormulaTerm[] terms = [StormFormulaTerm.FromScaledNumber(31, 0.04), StormFormulaTerm.FromNumber(48)];
+
+        // act
+        StormFormulaTerm result = StormCalculator.ComputeFormula("(#)*(#)", terms);
+
+        // assert
+        result.Text.Should().Be("(scaled(31,0.0400390625)*48)");
+        result.Value.Should().Be(1488);
+    }
+
+    [TestMethod]
+    public void ComputeFormula_NoPrecedence_WritesTheGamesOrder()
+    {
+        // arrange
+        StormFormulaTerm[] terms = [StormFormulaTerm.FromNumber(1), StormFormulaTerm.FromNumber(2), StormFormulaTerm.FromNumber(3)];
+
+        // act
+        StormFormulaTerm result = StormCalculator.ComputeFormula("#+#*#", terms);
+
+        // assert
+        result.Text.Should().Be("((1+2)*3)");
+        result.Value.Should().Be(9);
+    }
+
+    [TestMethod]
+    public void ComputeFormula_DivideByZero_IsSkipped()
+    {
+        // arrange
+        StormFormulaTerm[] terms = [StormFormulaTerm.FromScaledNumber(5, 0.04), StormFormulaTerm.FromNumber(0)];
+
+        // act
+        StormFormulaTerm result = StormCalculator.ComputeFormula("#/#", terms);
+
+        // assert
+        result.Text.Should().Be("scaled(5,0.0400390625)");
+    }
+
+    [TestMethod]
+    [DataRow("-#", "-scaled(5,0.0400390625)")]
+    [DataRow("-(-#)", "scaled(5,0.0400390625)")]
+    [DataRow("#-#", "(scaled(5,0.0400390625)-(-3))")]
+    public void ComputeFormula_NegativeTerms_WritesThemSoAnyCalculatorReadsThem(string expression, string expected)
+    {
+        // arrange
+        StormFormulaTerm[] terms = [StormFormulaTerm.FromScaledNumber(5, 0.04), StormFormulaTerm.FromNumber(-3)];
+
+        // act
+        StormFormulaTerm result = StormCalculator.ComputeFormula(expression, terms);
+
+        // assert
+        result.Text.Should().Be(expected);
+    }
+
     [TestMethod]
     [DataRow("(12 + 6.000000) * (0.1875 + 0.062500) - (12 * 0.1875) / (12 * 0.1875) * 100")]
     [DataRow("17 / 34 * 100")]

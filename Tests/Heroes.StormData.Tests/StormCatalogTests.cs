@@ -1772,9 +1772,9 @@ public sealed class StormCatalogTests
     }
 
     [TestMethod]
-    public void TryGetScaling_SameScalingAsGameString_ScalingAttributeIsFixedValue()
+    public void TryGetScaling_SameScalingAsGameString_FormulaHasFixedValue()
     {
-        // arrange - the gamestring writes the stored scaling, which must be the catalog's FixedValue
+        // arrange - the gamestring's formula has the stored scaling, which must be the catalog's FixedValue
         AddMuradin();
         AddGameString(StormModType.Base, GameStringId, "<d ref=\"Unit,HeroMuradin,LifeMax\"/>");
 
@@ -1783,7 +1783,8 @@ public sealed class StormCatalogTests
         string parsed = _stormCatalog.GetParsedGameString(GameStringId).RawText;
 
         // assert
-        parsed.Should().Contain($"scaling=\"{scaling.FixedValue.ToString(CultureInfo.InvariantCulture)}\"");
+        parsed.Should().Contain("formula=\"scaled(");
+        parsed.Should().Contain($",{scaling.FixedValue.ToString(CultureInfo.InvariantCulture)})\"");
         parsed.Should().Contain($"~~{scaling.Value.ToString(CultureInfo.InvariantCulture)}~~");
     }
 

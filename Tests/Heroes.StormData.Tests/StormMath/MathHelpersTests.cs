@@ -163,16 +163,49 @@ public sealed class MathHelpersTests
     [DataRow(-0.035, "-0.034912109375")]
     [DataRow(0.5, "0.5")]
     [DataRow(-0.00001, "0")] // rounds to -0, which is written as 0
-    public void AppendInvariantStormFixedNumber_BuilderHasCommaDecimalSeparator_AppendsStoredValueInInvariantCulture(double number, string expected)
+    public void ToInvariantStormFixedString_CurrentCultureUsesCommaDecimalSeparator_ReturnsStoredValueInInvariantCulture(double number, string expected)
     {
         // arrange
-        DefaultInterpolatedStringHandler builder = new(0, 0, CultureInfo.GetCultureInfo("de-DE"));
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-        // act
-        MathHelpers.AppendInvariantStormFixedNumber(ref builder, number);
+        try
+        {
+            // act
+            string result = MathHelpers.ToInvariantStormFixedString(number);
 
-        // assert
-        builder.ToStringAndClear().Should().Be(expected);
+            // assert
+            result.Should().Be(expected);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1488, "1488")]
+    [DataRow(-0.5, "-0.5")]
+    [DataRow(33.3333333, "33.333333")] // normalized to 6 decimal places
+    [DataRow(-0.0000001, "0")] // rounds to -0, which is written as 0
+    public void ToInvariantString_CurrentCultureUsesCommaDecimalSeparator_ReturnsNormalizedNumberInInvariantCulture(double number, string expected)
+    {
+        // arrange
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+
+        try
+        {
+            // act
+            string result = MathHelpers.ToInvariantString(number);
+
+            // assert
+            result.Should().Be(expected);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     private static string AppendNumber(double number, IFormatProvider formatProvider)

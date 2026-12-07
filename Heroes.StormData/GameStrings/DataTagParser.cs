@@ -165,9 +165,9 @@ internal sealed class DataTagParser
             {
                 ValueScale valueScale = _dataRefAttributeParser.Parse(attributes.Ref);
 
-                // the unrounded value is kept, since the game scales that value, not the rounded one shown in the tooltip
+                // the precision and formula are kept, since the game works out the value at a level from the formula and only then rounds it
                 if (valueScale.Scaling.HasValue)
-                    return new ValueScale(Math.Round(valueScale.Value, attributes.Precision), Math.Round(valueScale.Scaling.Value, StormCalculator.MaxFractionalDigits), valueScale.Value, attributes.Precision);
+                    return new ValueScale(Math.Round(valueScale.Value, attributes.Precision), Math.Round(valueScale.Scaling.Value, StormCalculator.MaxFractionalDigits), attributes.Precision, valueScale.Formula);
                 else
                     return new ValueScale(Math.Round(valueScale.Value, attributes.Precision));
             }

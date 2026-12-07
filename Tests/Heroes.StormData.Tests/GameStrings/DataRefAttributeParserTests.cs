@@ -127,6 +127,87 @@ public class DataRefAttributeParserTests
         // assert
         result.Value.Should().Be(10); // -20 - -30
         result.Scaling.Should().BeApproximately(-0.1, 0.000001); // (-21 - -30) / 10 - 1
+        result.Formula.Should().Be("(scaled(-20,0.050048828125)-(-30))");
+    }
+
+    [TestMethod]
+    public void CalculateExpression_ValueWithScalingTimesANumber_FormulaScalesTheValueBeforeMultiplying()
+    {
+        // arrange
+        string dRef = "a*b";
+        TextSectionItem[] dataRefParts =
+        [
+            new TextSectionItem(new ValueScale(31, 0.04)),
+            new TextSectionItem(new Range(1, 2)), // *
+            new TextSectionItem(new ValueScale(48)),
+        ];
+
+        // act
+        ValueScale result = DataRefAttributeParser.CalculateExpression(dRef, dataRefParts);
+
+        // assert
+        result.Value.Should().Be(1488);
+        result.Formula.Should().Be("(scaled(31,0.0400390625)*48)");
+    }
+
+    [TestMethod]
+    public void CalculateExpression_OperatorsHaveNoPrecedence_FormulaKeepsTheGamesOrder()
+    {
+        // arrange
+        string dRef = "a+b*c";
+        TextSectionItem[] dataRefParts =
+        [
+            new TextSectionItem(new ValueScale(5, 0.04)),
+            new TextSectionItem(new Range(1, 2)), // +
+            new TextSectionItem(new ValueScale(3)),
+            new TextSectionItem(new Range(3, 4)), // *
+            new TextSectionItem(new ValueScale(2)),
+        ];
+
+        // act
+        ValueScale result = DataRefAttributeParser.CalculateExpression(dRef, dataRefParts);
+
+        // assert
+        result.Value.Should().Be(16); // (5 + 3) * 2
+        result.Formula.Should().Be("((scaled(5,0.0400390625)+3)*2)");
+    }
+
+    [TestMethod]
+    public void CalculateExpression_InnerDataTagHasFormula_FormulaUsesIt()
+    {
+        // arrange
+        string dRef = "a+b";
+        TextSectionItem[] dataRefParts =
+        [
+            new TextSectionItem(new ValueScale(10, 0.04, 0, "(scaled(5,0.0400390625)*2)")),
+            new TextSectionItem(new Range(1, 2)), // +
+            new TextSectionItem(new ValueScale(1)),
+        ];
+
+        // act
+        ValueScale result = DataRefAttributeParser.CalculateExpression(dRef, dataRefParts);
+
+        // assert
+        result.Formula.Should().Be("((scaled(5,0.0400390625)*2)+1)");
+    }
+
+    [TestMethod]
+    public void CalculateExpression_NoScaling_HasNoFormula()
+    {
+        // arrange
+        string dRef = "a*b";
+        TextSectionItem[] dataRefParts =
+        [
+            new TextSectionItem(new ValueScale(31)),
+            new TextSectionItem(new Range(1, 2)), // *
+            new TextSectionItem(new ValueScale(48)),
+        ];
+
+        // act
+        ValueScale result = DataRefAttributeParser.CalculateExpression(dRef, dataRefParts);
+
+        // assert
+        result.Formula.Should().BeNull();
     }
 
     [TestMethod]

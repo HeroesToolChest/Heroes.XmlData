@@ -61,7 +61,7 @@ internal static class StormCalculator
 
         try
         {
-            Evaluator evaluator = new(valuesBuffer, operatorsBuffer, values);
+            Evaluator<double, NumberOperations> evaluator = new(valuesBuffer, operatorsBuffer, values);
 
             return Math.Round(evaluator.Calculate(expression), MaxFractionalDigits, MaxFractionalMidpointRoundingMode);
         }
@@ -73,6 +73,47 @@ internal static class StormCalculator
         {
             if (rentedValues is not null)
                 ArrayPool<double>.Shared.Return(rentedValues);
+
+            if (rentedOperators is not null)
+                ArrayPool<char>.Shared.Return(rentedOperators);
+        }
+    }
+
+    /// <summary>
+    /// Writes the math expression as a formula, where each <see cref="ValuePlaceholder"/> stands for the next term in <paramref name="terms"/>, in order.
+    /// It is worked out the same way as <see cref="Compute(ReadOnlySpan{char}, ReadOnlySpan{double})"/>, but each operation is written out in parentheses
+    /// instead of being calculated, so the formula gives the same result in any calculator, which gives * and / precedence where the game does not.
+    /// </summary>
+    /// <param name="expression">The character span that contains the math expression.</param>
+    /// <param name="terms">The terms for the placeholders.</param>
+    /// <returns>The formula of the expression.</returns>
+    /// <exception cref="SyntaxErrorException">The expression contains a syntax error, or there are more placeholders than terms.</exception>
+    public static StormFormulaTerm ComputeFormula(ReadOnlySpan<char> expression, ReadOnlySpan<StormFormulaTerm> terms)
+    {
+        int capacity = Math.Max(expression.Length, 1);
+
+        // a term holds its text, so its stack can't be on the stack
+        StormFormulaTerm[] rentedTerms = ArrayPool<StormFormulaTerm>.Shared.Rent(capacity);
+        char[]? rentedOperators = null;
+
+        Span<char> operatorsBuffer = capacity <= MaxStackAllocLength
+            ? stackalloc char[capacity]
+            : (rentedOperators = ArrayPool<char>.Shared.Rent(capacity));
+
+        try
+        {
+            Evaluator<StormFormulaTerm, FormulaOperations> evaluator = new(rentedTerms, operatorsBuffer, terms);
+
+            return evaluator.Calculate(expression);
+        }
+        catch (Exception ex)
+        {
+            throw new SyntaxErrorException($"Syntax error in expression: {expression}", ex);
+        }
+        finally
+        {
+            // cleared, so the pool doesn't keep the terms' text alive
+            ArrayPool<StormFormulaTerm>.Shared.Return(rentedTerms, true);
 
             if (rentedOperators is not null)
                 ArrayPool<char>.Shared.Return(rentedOperators);
@@ -207,17 +248,38 @@ internal static class StormCalculator
         }
     }
 
-    private ref struct Evaluator
+    // the calculation on numbers
+    private readonly struct NumberOperations : IStormCalculatorOperations<double>
     {
-        private readonly ReadOnlySpan<double> _placeholderValues;
+        public static double FromNumber(double number) => number;
 
-        private SpanStack<double> _values;
+        public static double Negate(double value) => value * -1;
+
+        public static double Apply(char op, double b, double a) => ApplyOperator(op, b, a);
+    }
+
+    // the same calculation, written out as a formula
+    private readonly struct FormulaOperations : IStormCalculatorOperations<StormFormulaTerm>
+    {
+        public static StormFormulaTerm FromNumber(double number) => StormFormulaTerm.FromNumber(number);
+
+        public static StormFormulaTerm Negate(StormFormulaTerm value) => value.Negate();
+
+        public static StormFormulaTerm Apply(char op, StormFormulaTerm b, StormFormulaTerm a) => StormFormulaTerm.Apply(op, b, a);
+    }
+
+    private ref struct Evaluator<T, TOperations>
+        where TOperations : IStormCalculatorOperations<T>
+    {
+        private readonly ReadOnlySpan<T> _placeholderValues;
+
+        private SpanStack<T> _values;
         private SpanStack<char> _operators;
         private int _placeholderValueIndex;
 
-        public Evaluator(Span<double> valuesBuffer, Span<char> operatorsBuffer, ReadOnlySpan<double> placeholderValues)
+        public Evaluator(Span<T> valuesBuffer, Span<char> operatorsBuffer, ReadOnlySpan<T> placeholderValues)
         {
-            _values = new SpanStack<double>(valuesBuffer);
+            _values = new SpanStack<T>(valuesBuffer);
             _operators = new SpanStack<char>(operatorsBuffer);
             _placeholderValues = placeholderValues;
             _placeholderValueIndex = 0;
@@ -228,7 +290,7 @@ internal static class StormCalculator
          * With multiple operators in a row, only take the last one
          * account for mismatch parenthesis (too many or too little)
          */
-        public double Calculate(ReadOnlySpan<char> tokens)
+        public T Calculate(ReadOnlySpan<char> tokens)
         {
             char lastReadToken = '\0';
 
@@ -267,13 +329,13 @@ internal static class StormCalculator
                     {
                         if (op == 'b')
                         {
-                            if (_values.TryPop(out double val))
-                                _values.Push(val * -1);
+                            if (_values.TryPop(out T val))
+                                _values.Push(TOperations.Negate(val));
                         }
                         else
                         {
-                            if (_values.TryPop(out double b) && _values.TryPop(out double a))
-                                _values.Push(ApplyOperator(op, b, a));
+                            if (_values.TryPop(out T b) && _values.TryPop(out T a))
+                                _values.Push(TOperations.Apply(op, b, a));
                         }
                     }
                 }
@@ -288,7 +350,7 @@ internal static class StormCalculator
                     else if (_values.Count == 1 && _operators.Count > 0 && _operators.Peek() == '-')
                     {
                         _operators.Pop();
-                        _values.Push(_values.Pop() * -1);
+                        _values.Push(TOperations.Negate(_values.Pop()));
                         _operators.Push(token);
                     }
                     else if (token == '-' && lastReadToken == '(' && i + 1 < tokens.Length && tokens[i + 1] == '(') // - in between ( and (
@@ -302,12 +364,12 @@ internal static class StormCalculator
                             char topOp = _operators.Peek();
                             if (topOp == 'b')
                             {
-                                _values.Push(_values.Pop() * -1);
+                                _values.Push(TOperations.Negate(_values.Pop()));
                                 _operators.Pop();
                             }
                             else
                             {
-                                _values.Push(ApplyOperator(_operators.Pop(), _values.Pop(), _values.Pop()));
+                                _values.Push(TOperations.Apply(_operators.Pop(), _values.Pop(), _values.Pop()));
                             }
                         }
 
@@ -325,14 +387,14 @@ internal static class StormCalculator
                 if (_values.Count == 1 && _operators.Count == 1 && _operators.Peek() == '-')
                 {
                     _operators.Pop();
-                    _values.Push(_values.Pop() * -1);
+                    _values.Push(TOperations.Negate(_values.Pop()));
                 }
                 else
                 {
                     if (_operators.Peek() == '(')
                         _operators.Pop();
                     else if (_values.Count > 1)
-                        _values.Push(ApplyOperator(_operators.Pop(), _values.Pop(), _values.Pop()));
+                        _values.Push(TOperations.Apply(_operators.Pop(), _values.Pop(), _values.Pop()));
                     else
                         _operators.Pop();
                 }
@@ -340,7 +402,7 @@ internal static class StormCalculator
 
             while (_values.Count > 1)
             {
-                _values.Push(ApplyOperator('+', _values.Pop(), _values.Pop()));
+                _values.Push(TOperations.Apply('+', _values.Pop(), _values.Pop()));
             }
 
             // final result value
@@ -365,9 +427,9 @@ internal static class StormCalculator
                 if (_placeholderValueIndex >= _placeholderValues.Length)
                     throw new InvalidOperationException("There are more value placeholders than values.");
 
-                double value = _placeholderValues[_placeholderValueIndex++];
+                T value = _placeholderValues[_placeholderValueIndex++];
 
-                _values.Push(isNegative ? -value : value);
+                _values.Push(isNegative ? TOperations.Negate(value) : value);
                 return;
             }
 
@@ -393,7 +455,7 @@ internal static class StormCalculator
                 }
             }
 
-            _values.Push(ParseNumber(tokens[beginning..i]));
+            _values.Push(TOperations.FromNumber(ParseNumber(tokens[beginning..i])));
 
             i--;
         }

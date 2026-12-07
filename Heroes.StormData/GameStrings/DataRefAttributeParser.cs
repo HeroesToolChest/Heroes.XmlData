@@ -5,9 +5,6 @@ internal sealed class DataRefAttributeParser
     // for calculate expressions
     private const int MaxStackAllocLength = 256;
 
-    // up to this many parts are kept on the stack (a TextSectionItem is about 48 bytes), more are rented from the array pool
-    private const int MaxStackAllocPartCount = 32;
-
     private static readonly SearchValues<char> _gameStringOps = SearchValues.Create("+-*/()");
 
     private readonly LayeredDataStorage _layeredDataStorage;
@@ -26,11 +23,9 @@ internal sealed class DataRefAttributeParser
         // this can be more than needed but never less
         int maxPartCount = (dRefExpression.CountAny(_gameStringOps) * 2) + 1;
 
-        TextSectionItem[]? rentedParts = null;
-
-        Span<TextSectionItem> dataRefParts = maxPartCount <= MaxStackAllocPartCount
-            ? stackalloc TextSectionItem[maxPartCount]
-            : (rentedParts = ArrayPool<TextSectionItem>.Shared.Rent(maxPartCount));
+        // a part can hold a formula, which is text, so the parts can't be on the stack
+        TextSectionItem[] rentedParts = ArrayPool<TextSectionItem>.Shared.Rent(maxPartCount);
+        Span<TextSectionItem> dataRefParts = rentedParts;
 
         int partCount = 0;
 
@@ -71,8 +66,8 @@ internal sealed class DataRefAttributeParser
         }
         finally
         {
-            if (rentedParts is not null)
-                ArrayPool<TextSectionItem>.Shared.Return(rentedParts);
+            // cleared, so the pool doesn't keep the formulas alive
+            ArrayPool<TextSectionItem>.Shared.Return(rentedParts, true);
         }
     }
 
@@ -125,7 +120,7 @@ internal sealed class DataRefAttributeParser
                 double scalingValue = (expressionWithScalingValue / expressionValue) - 1;
 
                 if (scalingValue != 0 && double.IsFinite(scalingValue))
-                    return new ValueScale(expressionValue, scalingValue);
+                    return new ValueScale(expressionValue, scalingValue, GetFormula(dRefSpan, parts, expressionBuffer, valueCount));
             }
 
             return new ValueScale(expressionValue);
@@ -211,6 +206,61 @@ internal sealed class DataRefAttributeParser
         }
 
         return StormCalculator.Compute(expressionBuffer[..expressionLength], valuesBuffer[..valueCount]);
+    }
+
+    // the formula of the expression, for working out its value at a level. The game scales each number from the data on its own and then works out the expression,
+    // so the formula has each scaled number as scaled(base,scaling), e.g. Lúcio's Sound Barrier ModifyLimit*MaxStackCount is (scaled(31,0.0400390625)*48).
+    // the expression is written with a placeholder for each number, as in ComputeExpression without the scaling, into expressionBuffer, which is long enough
+    private static string? GetFormula(ReadOnlySpan<char> dRefSpan, ReadOnlySpan<TextSectionItem> parts, Span<char> expressionBuffer, int valueCount)
+    {
+        // only for an expression that scales, so allocating is fine
+        StormFormulaTerm[] terms = new StormFormulaTerm[valueCount];
+
+        int expressionLength = 0;
+        int termCount = 0;
+
+        foreach (ref readonly TextSectionItem item in parts)
+        {
+            if (item.Type == TextSectionType.Text)
+            {
+                ReadOnlySpan<char> itemText = dRefSpan[item.Range];
+
+                itemText.CopyTo(expressionBuffer[expressionLength..]);
+                expressionLength += itemText.Length;
+            }
+            else if (item.Type == TextSectionType.Value)
+            {
+                expressionBuffer[expressionLength++] = '(';
+                expressionBuffer[expressionLength++] = StormCalculator.ValuePlaceholder;
+                expressionBuffer[expressionLength++] = ')';
+
+                terms[termCount++] = GetFormulaTerm(item.ValueScale);
+            }
+        }
+
+        try
+        {
+            return StormCalculator.ComputeFormula(expressionBuffer[..expressionLength], terms).Text;
+        }
+        catch (System.Data.SyntaxErrorException)
+        {
+            // the value was worked out from the same expression, so it is still written, without a formula
+            return null;
+        }
+    }
+
+    // the numbers are normalized the same way as in ComputeExpression. A value from an inner data tag that scales has its own formula
+    private static StormFormulaTerm GetFormulaTerm(ValueScale valueScale)
+    {
+        double value = MathHelpers.Normalize(valueScale.Value);
+
+        if (valueScale.Formula is not null)
+            return new StormFormulaTerm(value, valueScale.Formula);
+
+        if (valueScale.Scaling is double scaling)
+            return StormFormulaTerm.FromScaledNumber(value, scaling);
+
+        return StormFormulaTerm.FromNumber(value);
     }
 
     // the value is multiplied by this to apply its scaling, e.g. a scaling of 0.04 is * 1.04
