@@ -6,6 +6,7 @@ internal sealed class DataRefAttributeParser
     private const int MaxStackAllocLength = 256;
 
     private static readonly SearchValues<char> _gameStringOps = SearchValues.Create("+-*/()");
+    private static readonly SearchValues<string> _innerDataTagStart = SearchValues.Create(["[d "], StringComparison.OrdinalIgnoreCase);
 
     private readonly LayeredDataStorage _layeredDataStorage;
     private readonly DataTagParser _dataTagParser;
@@ -43,8 +44,8 @@ internal sealed class DataRefAttributeParser
                 {
                     if (catalogReferenceTrimmed[0] == '[')
                         dataRefParts[partCount++] = new TextSectionItem(_dataTagParser.ParseBracketDataTag(catalogReferenceTrimmed));
-                    else if (double.TryParse(catalogReferenceTrimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-                        dataRefParts[partCount++] = new TextSectionItem(new ValueScale(value)); // hardcoded value
+                    else if (!catalogReferenceTrimmed.Contains(',') && double.TryParse(catalogReferenceTrimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                        dataRefParts[partCount++] = new TextSectionItem(new ValueScale(value)); // hardcoded value. A number never has a comma, so a catalog reference isn't parsed as one
                     else if (catalogReferenceTrimmed[0] == '$' && catalogReferenceTrimmed[^1] == '$')
                         dataRefParts[partCount++] = new TextSectionItem(new ValueScale(0));
                     else
@@ -150,7 +151,7 @@ internal sealed class DataRefAttributeParser
 
         // checking for inner bracket [d ref /], which only counts if it starts before the operator, so only that part is searched.
         // "[d " has no operator characters, so a match that starts before the operator also ends before it
-        int indexOfStartBracket = text[..indexOfOperator].IndexOf("[d ", StringComparison.OrdinalIgnoreCase);
+        int indexOfStartBracket = text[..indexOfOperator].IndexOfAny(_innerDataTagStart);
 
         if (indexOfStartBracket > -1)
         {
@@ -266,6 +267,24 @@ internal sealed class DataRefAttributeParser
     // the value is multiplied by this to apply its scaling, e.g. a scaling of 0.04 is * 1.04
     private static double GetScalingMultiplier(double scaling) => scaling + 1;
 
+    // returns the next comma-separated part of remaining, trimmed, skipping the empty ones, and moves remaining past it. Returns empty when there are no more.
+    // the same parts as Split with RemoveEmptyEntries | TrimEntries, which is much slower for this
+    private static ReadOnlySpan<char> GetNextCatalogReferencePart(ref ReadOnlySpan<char> remaining)
+    {
+        while (!remaining.IsEmpty)
+        {
+            int indexOfComma = remaining.IndexOf(',');
+
+            ReadOnlySpan<char> part = (indexOfComma < 0 ? remaining : remaining[..indexOfComma]).Trim();
+            remaining = indexOfComma < 0 ? default : remaining[(indexOfComma + 1)..];
+
+            if (!part.IsEmpty)
+                return part;
+        }
+
+        return default;
+    }
+
     // Abil,GuldanHorrify,CastIntroTime
     // Effect,GuldanHorrifyAbilityStartCreatePersistent,PeriodicPeriodArray[0]
     // Effect,AnduinHolyWordSalvationLightOfStormwindCooldownReduction,Cost[0].CooldownTimeUse
@@ -273,16 +292,16 @@ internal sealed class DataRefAttributeParser
     {
         // a proper dref consists of <Catalog>,<Entry>,<Field>
         // <Field> is period separated.
-        // only the first three parts are used, so a fourth range is enough to hold whatever is after them
-        Span<Range> catalogReferencePartRanges = stackalloc Range[4];
+        // only the first three parts are used, anything after them is ignored
+        ReadOnlySpan<char> remaining = catalogReference;
 
-        int partCount = catalogReference.Split(catalogReferencePartRanges, ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (partCount < 3)
+        ReadOnlySpan<char> catalog = GetNextCatalogReferencePart(ref remaining);
+        ReadOnlySpan<char> entry = GetNextCatalogReferencePart(ref remaining);
+        ReadOnlySpan<char> field = GetNextCatalogReferencePart(ref remaining);
+
+        // the parts are found in order, so an empty field means there are fewer than three
+        if (field.IsEmpty)
             return new ValueScale(0);
-
-        ReadOnlySpan<char> catalog = catalogReference[catalogReferencePartRanges[0]];
-        ReadOnlySpan<char> entry = catalogReference[catalogReferencePartRanges[1]];
-        ReadOnlySpan<char> field = catalogReference[catalogReferencePartRanges[2]];
 
         StormXmlElement? mergedStormXmlElement = _layeredDataStorage.GetMergedStormXmlElementById(entry, catalog);
         if (mergedStormXmlElement is not null)

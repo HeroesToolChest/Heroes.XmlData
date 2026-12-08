@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 
 namespace Heroes.StormData.StormMath;
 
@@ -28,6 +28,9 @@ internal static class MathHelpers
     // more than the longest number written in NumberFormat or StormFixedNumberFormat, e.g. -999999.999999 or -999999999999.999999999999
     private const int InvariantNumberBufferLength = 32;
 
+    // a normalized number at least this large (either sign) is written without an exponent by the default format, which writes it from 1e-5 down
+    private const double MinShortestFormatSize = 1e-4;
+
     /// <summary>
     /// Appends <paramref name="number"/> in <see cref="NumberFormat"/> to <paramref name="builder"/>, in the culture the builder was created with.
     /// The number is first normalized (see <see cref="Normalize"/>).
@@ -36,7 +39,9 @@ internal static class MathHelpers
     /// <param name="number">The number to append.</param>
     public static void AppendNumber(ref DefaultInterpolatedStringHandler builder, double number)
     {
-        builder.AppendFormatted(Normalize(number), NumberFormat);
+        double normalized = Normalize(number);
+
+        builder.AppendFormatted(normalized, GetNormalizedNumberFormat(normalized));
     }
 
     /// <summary>
@@ -48,7 +53,9 @@ internal static class MathHelpers
     /// <param name="number">The number to append.</param>
     public static void AppendInvariantNumber(ref DefaultInterpolatedStringHandler builder, double number)
     {
-        AppendInvariant(ref builder, Normalize(number), NumberFormat);
+        double normalized = Normalize(number);
+
+        AppendInvariant(ref builder, normalized, GetNormalizedNumberFormat(normalized));
     }
 
     /// <summary>
@@ -56,7 +63,12 @@ internal static class MathHelpers
     /// </summary>
     /// <param name="number">The number.</param>
     /// <returns>The number as text.</returns>
-    public static string ToInvariantString(double number) => Normalize(number).ToString(NumberFormat, CultureInfo.InvariantCulture);
+    public static string ToInvariantString(double number)
+    {
+        double normalized = Normalize(number);
+
+        return normalized.ToString(GetNormalizedNumberFormat(normalized), CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// Gets the value the game stores for <paramref name="number"/> (see <see cref="ToStormFixedLiteralValue"/>), in <see cref="StormFixedNumberFormat"/>
@@ -142,7 +154,12 @@ internal static class MathHelpers
         return Math.Round(number * scale, MidpointRounding.AwayFromZero) / scale;
     }
 
-    private static void AppendInvariant(ref DefaultInterpolatedStringHandler builder, double number, string format)
+    // the format that writes a normalized number the same as NumberFormat, but faster: NumberFormat is a custom format, which formats a double the slow way.
+    // A number rounded to 6 decimal places is written by the default format (the shortest text that reads back as the same double) as that decimal,
+    // with trailing zeros dropped, which is what NumberFormat writes. Only a number small enough to be written with an exponent needs NumberFormat
+    private static string? GetNormalizedNumberFormat(double normalized) => normalized == 0 || Math.Abs(normalized) >= MinShortestFormatSize ? null : NumberFormat;
+
+    private static void AppendInvariant(ref DefaultInterpolatedStringHandler builder, double number, string? format)
     {
         Span<char> buffer = stackalloc char[InvariantNumberBufferLength];
 
