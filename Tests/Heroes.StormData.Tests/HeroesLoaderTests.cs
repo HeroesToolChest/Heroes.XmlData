@@ -415,6 +415,16 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void GetCASCConfig_Path_LogLevelsIsAll()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
+
+        // assert
+        cascConfig.LogLevels.Should().Be(TACTLib.LogLevels.All);
+    }
+
+    [TestMethod]
     public void EnableParallelism_False_EffectiveCountsAreOne()
     {
         // arrange
@@ -507,6 +517,7 @@ public sealed class HeroesLoaderTests
         readOnlyConfig.DownloadMissingLocalFiles.Should().BeTrue();
         readOnlyConfig.CacheDirectory.Should().Be("cache");
         readOnlyConfig.LogFilePath.Should().Be("log.txt");
+        readOnlyConfig.LogLevels.Should().Be(TACTLib.LogLevels.Warn | TACTLib.LogLevels.Error);
         readOnlyConfig.BodyReadIdleTimeout.Should().Be(TimeSpan.FromSeconds(5));
         readOnlyConfig.EnableParallelism.Should().BeFalse();
         readOnlyConfig.CDNIndexDownloadParallelism.Should().Be(3);
@@ -564,6 +575,7 @@ public sealed class HeroesLoaderTests
     [DataRow(nameof(CASCStorageConfig.DownloadMissingLocalFiles))]
     [DataRow(nameof(CASCStorageConfig.CacheDirectory))]
     [DataRow(nameof(CASCStorageConfig.LogFilePath))]
+    [DataRow(nameof(CASCStorageConfig.LogLevels))]
     [DataRow(nameof(CASCStorageConfig.BodyReadIdleTimeout))]
     [DataRow(nameof(CASCStorageConfig.EnableParallelism))]
     [DataRow(nameof(CASCStorageConfig.CDNIndexDownloadParallelism))]
@@ -579,6 +591,7 @@ public sealed class HeroesLoaderTests
             nameof(CASCStorageConfig.DownloadMissingLocalFiles) => () => readOnlyConfig.DownloadMissingLocalFiles = true,
             nameof(CASCStorageConfig.CacheDirectory) => () => readOnlyConfig.CacheDirectory = "cache",
             nameof(CASCStorageConfig.LogFilePath) => () => readOnlyConfig.LogFilePath = "log.txt",
+            nameof(CASCStorageConfig.LogLevels) => () => readOnlyConfig.LogLevels = TACTLib.LogLevels.Error,
             nameof(CASCStorageConfig.BodyReadIdleTimeout) => () => readOnlyConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5),
             nameof(CASCStorageConfig.EnableParallelism) => () => readOnlyConfig.EnableParallelism = false,
             nameof(CASCStorageConfig.CDNIndexDownloadParallelism) => () => readOnlyConfig.CDNIndexDownloadParallelism = 3,
@@ -2232,6 +2245,7 @@ public sealed class HeroesLoaderTests
         cascConfig.DownloadMissingLocalFiles = true;
         cascConfig.CacheDirectory = "cache";
         cascConfig.LogFilePath = "log.txt";
+        cascConfig.LogLevels = TACTLib.LogLevels.Warn | TACTLib.LogLevels.Error;
         cascConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5);
         cascConfig.EnableParallelism = false;
         cascConfig.CDNIndexDownloadParallelism = 3;

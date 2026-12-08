@@ -452,7 +452,7 @@ public sealed class CASCStorage : IDisposable
         }
     }
 
-    private static IDisposable? OpenLog(CASCStorageConfig config) => string.IsNullOrWhiteSpace(config.LogFilePath) ? null : Logger.RegisterFile(config.LogFilePath);
+    private static IDisposable? OpenLog(CASCStorageConfig config) => string.IsNullOrWhiteSpace(config.LogFilePath) ? null : Logger.RegisterFile(config.LogFilePath, levels: config.LogLevels);
 
     private static CASCStorage CreateOrDispose(CASCStorageConfig config, ClientHandler clientHandler, IDisposable? log)
     {

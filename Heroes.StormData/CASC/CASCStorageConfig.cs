@@ -1,3 +1,4 @@
+using TACTLib;
 using TACTLib.Client;
 using TACTLib.Protocol;
 
@@ -110,6 +111,23 @@ public sealed class CASCStorageConfig
             field = value;
         }
     }
+
+    /// <summary>
+    /// Gets or sets the levels of TACTLib's messages that are written to <see cref="LogFilePath"/>. They can be combined, such as
+    /// <c>LogLevels.Warn | LogLevels.Error</c>. The default is <see cref="LogLevels.All"/>. It does nothing when <see cref="LogFilePath"/> is not set.
+    /// It is read when the storage is opened.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public LogLevels LogLevels
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            field = value;
+        }
+    } = LogLevels.All;
 
     /// <summary>
     /// Gets or sets how long a download from Blizzard's online servers can go without receiving any data before it is abandoned and the next server is tried.
@@ -242,6 +260,7 @@ public sealed class CASCStorageConfig
             DownloadMissingLocalFiles = DownloadMissingLocalFiles,
             CacheDirectory = CacheDirectory,
             LogFilePath = LogFilePath,
+            LogLevels = LogLevels,
             BodyReadIdleTimeout = BodyReadIdleTimeout,
             EnableParallelism = EnableParallelism,
             CDNIndexDownloadParallelism = CDNIndexDownloadParallelism,
