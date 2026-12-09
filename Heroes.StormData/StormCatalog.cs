@@ -911,13 +911,17 @@ public sealed class StormCatalog
     /// (e.g. <c>##abil##</c>, from the core <c>CActorRange</c> <c>RangeAbil</c>).
     /// </para>
     /// </summary>
+    /// <param name="includeCustom">
+    /// Whether to include the ability links that only the custom <c>stormmods</c> have, which the game does not load. They are always the last indexes,
+    /// so leaving them out does not change the index of any other ability link. The default is <see langword="false"/>.
+    /// </param>
     /// <returns>
     /// A new list of the <c>id</c>s in index order, with no index skipped. The indexes start at <c>0</c>, so the <c>id</c> of an index is at the same list position,
     /// and the list's count is one more than the last index.
     /// An index that has no <c>id</c> is an empty string, which is the default element (the element with no <c>id</c>) of each ability class (e.g. <c>CAbilEffectTarget</c>).
     /// Loading or unloading afterwards does not change it.
     /// </returns>
-    public IReadOnlyList<string> GetAbilLinkIds() => _layeredDataStorage.AbilLinks.GetAbilLinkIds();
+    public IReadOnlyList<string> GetAbilLinkIds(bool includeCustom = false) => _layeredDataStorage.AbilLinks.GetAbilLinkIds(includeCustom);
 
     /// <summary>
     /// Gets the <c>id</c> of an ability link from its index (e.g. the <c>m_abilLink</c> of a replay's game events), if the index has one.

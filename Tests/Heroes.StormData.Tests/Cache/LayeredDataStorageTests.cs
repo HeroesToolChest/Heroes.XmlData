@@ -241,7 +241,7 @@ internal sealed class LayeredDataStorageTests
         layeredDataStorage.RefreshCaches();
 
         // assert
-        layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("attack", "CustomAbility");
+        layeredDataStorage.AbilLinks.GetAbilLinkIds(includeCustom: true).Should().Equal("attack", "CustomAbility");
         layeredDataStorage.AbilLinks.TryGetAbilLink("CustomAbility", out int abilLink).Should().BeTrue();
         abilLink.Should().Be(1);
     }
@@ -275,13 +275,13 @@ internal sealed class LayeredDataStorageTests
 
         // the ids are worked out
         layeredDataStorage.RefreshCaches();
-        layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("attack", "MapAbility", "CustomAbility");
+        layeredDataStorage.AbilLinks.GetAbilLinkIds(includeCustom: true).Should().Equal("attack", "MapAbility", "CustomAbility");
 
         // act
         layeredDataStorage.ClearDataStorage(StormModType.Map);
 
         // assert
-        layeredDataStorage.AbilLinks.GetAbilLinkIds().Should().Equal("attack", "CustomAbility");
+        layeredDataStorage.AbilLinks.GetAbilLinkIds(includeCustom: true).Should().Equal("attack", "CustomAbility");
     }
 
     [TestMethod]

@@ -21,22 +21,28 @@ internal sealed class LayeredAbilLinkCache
     private string[] _ids = [];
     private Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexById = new Dictionary<string, int>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
+    // the number of ids from the base and map caches. The custom cache is last, so its ids are the ones after them
+    private int _baseAndMapCount;
+
     public LayeredAbilLinkCache(AbilLinkCache baseAbilLinkCache, AbilLinkCache mapAbilLinkCache, AbilLinkCache customAbilLinkCache)
     {
-        // in the order they are loaded
+        // in the order they are loaded, the custom cache must be last
         _abilLinkCaches = [baseAbilLinkCache, mapAbilLinkCache, customAbilLinkCache];
     }
 
     /// <summary>
     /// Gets the <c>id</c>s of the ability links in index order.
     /// </summary>
+    /// <param name="includeCustom">
+    /// Whether to include the ability links that only the custom data has. They are always the last indexes, so leaving them out does not change the index of any other.
+    /// </param>
     /// <returns>
     /// A new list of the <c>id</c>s in index order. The first index is <c>0</c>, so the <c>id</c> of an index is at the same position.
     /// An index that has no <c>id</c> is an empty string.
     /// </returns>
-    public List<string> GetAbilLinkIds()
+    public List<string> GetAbilLinkIds(bool includeCustom = false)
     {
-        return [.. _ids];
+        return includeCustom ? [.. _ids] : [.. _ids.AsSpan(0, _baseAndMapCount)];
     }
 
     /// <summary>
@@ -79,9 +85,15 @@ internal sealed class LayeredAbilLinkCache
         Dictionary<string, int> indexById = new(StringComparer.Ordinal);
         HashSet<string> defaultElementNames = new(StringComparer.Ordinal);
 
-        foreach (AbilLinkCache abilLinkCache in _abilLinkCaches)
+        int baseAndMapCount = 0;
+
+        for (int i = 0; i < _abilLinkCaches.Length; i++)
         {
-            foreach (AbilLinkEntry entry in abilLinkCache.Entries)
+            // the custom cache is the last one
+            if (i == _abilLinkCaches.Length - 1)
+                baseAndMapCount = ids.Count;
+
+            foreach (AbilLinkEntry entry in _abilLinkCaches[i].Entries)
             {
                 if (entry.IsDefaultElement)
                 {
@@ -96,6 +108,7 @@ internal sealed class LayeredAbilLinkCache
         }
 
         _ids = [.. ids];
+        _baseAndMapCount = baseAndMapCount;
         _indexById = indexById.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 }

@@ -92,10 +92,77 @@ public sealed class LayeredAbilLinkCacheTests
         _layeredAbilLinkCache.Rebuild();
 
         // act
-        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds();
+        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: true);
 
         // assert
         ids.Should().Equal(string.Empty, "attack", "move", "MapAbility", string.Empty, "CustomAbility");
+    }
+
+    [TestMethod]
+    public void GetAbilLinkIds_NotIncludeCustom_ReturnsBaseAndMapIdsOnly()
+    {
+        // arrange
+        _customAbilLinkCache.AddId("CustomAbility");
+        _customAbilLinkCache.AddId("MapAbility");
+        _customAbilLinkCache.AddDefaultElement("CAbilCustom");
+        _mapAbilLinkCache.AddId("MapAbility");
+        _mapAbilLinkCache.AddDefaultElement("CAbilMap");
+        _baseAbilLinkCache.AddDefaultElement("CAbil");
+        _baseAbilLinkCache.AddId("attack");
+        _layeredAbilLinkCache.Rebuild();
+
+        // act
+        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: false);
+
+        // assert - the custom MapAbility is already in the map cache, so it keeps the map's index
+        ids.Should().Equal(string.Empty, "attack", "MapAbility", string.Empty);
+        _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: true).Should().Equal(string.Empty, "attack", "MapAbility", string.Empty, "CustomAbility", string.Empty);
+    }
+
+    [TestMethod]
+    public void GetAbilLinkIds_NotIncludeCustomOnlyCustomIds_ReturnsEmpty()
+    {
+        // arrange
+        _customAbilLinkCache.AddId("CustomAbility");
+        _layeredAbilLinkCache.Rebuild();
+
+        // act
+        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: false);
+
+        // assert
+        ids.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void GetAbilLinkIds_NotIncludeCustomNoCustomIds_ReturnsAllIds()
+    {
+        // arrange
+        _baseAbilLinkCache.AddId("attack");
+        _mapAbilLinkCache.AddId("MapAbility");
+        _layeredAbilLinkCache.Rebuild();
+
+        // act
+        List<string> ids = _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: false);
+
+        // assert
+        ids.Should().Equal("attack", "MapAbility");
+    }
+
+    [TestMethod]
+    public void GetAbilLinkIds_NotIncludeCustomMapCacheClearedAndRebuilt_ReturnsBaseIdsOnly()
+    {
+        // arrange
+        _baseAbilLinkCache.AddId("attack");
+        _mapAbilLinkCache.AddId("MapAbility");
+        _customAbilLinkCache.AddId("CustomAbility");
+        _layeredAbilLinkCache.Rebuild();
+
+        // act
+        _mapAbilLinkCache.Clear();
+        _layeredAbilLinkCache.Rebuild();
+
+        // assert
+        _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: false).Should().Equal("attack");
     }
 
     [TestMethod]
@@ -146,7 +213,7 @@ public sealed class LayeredAbilLinkCacheTests
         _layeredAbilLinkCache.Rebuild();
 
         // assert
-        _layeredAbilLinkCache.GetAbilLinkIds().Should().Equal("attack", "CustomAbility");
+        _layeredAbilLinkCache.GetAbilLinkIds(includeCustom: true).Should().Equal("attack", "CustomAbility");
         _layeredAbilLinkCache.TryGetAbilLink("MapAbility", out _).Should().BeFalse();
     }
 

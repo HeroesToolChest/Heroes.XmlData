@@ -176,7 +176,7 @@ public sealed class HeroesLoaderCustomModTests
         // assert
         _heroesLoader.StormCatalog.GetAbilLink("AbathurFirstAbil").Should().Be(firstAbilLink);
         _heroesLoader.StormCatalog.GetAbilLink("AbathurSecondAbil").Should().BeGreaterThan(firstAbilLink);
-        _heroesLoader.StormCatalog.GetAbilLinkIds().Should().Contain(["AbathurFirstAbil", "AbathurSecondAbil"]);
+        _heroesLoader.StormCatalog.GetAbilLinkIds(includeCustom: true).Should().Contain(["AbathurFirstAbil", "AbathurSecondAbil"]);
     }
 
     [TestMethod]

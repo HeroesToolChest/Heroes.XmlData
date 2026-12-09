@@ -2179,7 +2179,7 @@ public sealed class StormCatalogTests
         AddAbilLinks();
 
         // act
-        IReadOnlyList<string> ids = _stormCatalog.GetAbilLinkIds();
+        IReadOnlyList<string> ids = _stormCatalog.GetAbilLinkIds(includeCustom: true);
 
         // assert
         ids.Should().Equal(string.Empty, string.Empty, "attack", "AlarakDiscordStrike", "MapAbility", "CustomAbility");
@@ -2193,19 +2193,32 @@ public sealed class StormCatalogTests
     }
 
     [TestMethod]
+    public void GetAbilLinkIds_IncludeCustomNotGiven_ReturnsIdsWithoutCustomIds()
+    {
+        // arrange
+        AddAbilLinks();
+
+        // act
+        IReadOnlyList<string> ids = _stormCatalog.GetAbilLinkIds();
+
+        // assert
+        ids.Should().Equal(string.Empty, string.Empty, "attack", "AlarakDiscordStrike", "MapAbility");
+    }
+
+    [TestMethod]
     public void GetAbilLinkIds_MapUnloadedAfterGet_ReturnedListIsNotChanged()
     {
         // arrange
         AddAbilLinks();
 
-        IReadOnlyList<string> ids = _stormCatalog.GetAbilLinkIds();
+        IReadOnlyList<string> ids = _stormCatalog.GetAbilLinkIds(includeCustom: true);
 
         // act
         _layeredDataStorage.ClearDataStorage(StormModType.Map);
 
         // assert
         ids.Should().Contain("MapAbility");
-        _stormCatalog.GetAbilLinkIds().Should().Equal(string.Empty, string.Empty, "attack", "AlarakDiscordStrike", "CustomAbility");
+        _stormCatalog.GetAbilLinkIds(includeCustom: true).Should().Equal(string.Empty, string.Empty, "attack", "AlarakDiscordStrike", "CustomAbility");
     }
 
     [TestMethod]
