@@ -415,6 +415,78 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void GetOnlineCASCConfig_CacheLimitsAreOneGiBAndThirtyDays()
+    {
+        // act
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // assert
+        cascConfig.CacheMaxSize.Should().Be(1L << 30);
+        cascConfig.CacheMaxUnusedAge.Should().Be(TimeSpan.FromDays(30));
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(0L)]
+    [DataRow(long.MaxValue)]
+    public void CacheMaxSize_NullOrNotNegative_IsSet(long? size)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        cascConfig.CacheMaxSize = size;
+
+        // assert
+        cascConfig.CacheMaxSize.Should().Be(size);
+    }
+
+    [TestMethod]
+    public void CacheMaxSize_Negative_ThrowsArgumentOutOfRangeException()
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => cascConfig.CacheMaxSize = -1;
+
+        // assert
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("value");
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(1L)]
+    [DataRow(365L)]
+    public void CacheMaxUnusedAge_NullOrPositive_IsSet(long? days)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+        TimeSpan? age = days is null ? null : TimeSpan.FromDays(days.Value);
+
+        // act
+        cascConfig.CacheMaxUnusedAge = age;
+
+        // assert
+        cascConfig.CacheMaxUnusedAge.Should().Be(age);
+    }
+
+    [TestMethod]
+    [DataRow(0L)]
+    [DataRow(-1L)]
+    public void CacheMaxUnusedAge_ZeroOrNegative_ThrowsArgumentOutOfRangeException(long ticks)
+    {
+        // arrange
+        CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(false);
+
+        // act
+        Action act = () => cascConfig.CacheMaxUnusedAge = TimeSpan.FromTicks(ticks);
+
+        // assert
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("value");
+    }
+
+    [TestMethod]
     public void GetCASCConfig_Path_LogLevelsIsAll()
     {
         // act
@@ -516,6 +588,8 @@ public sealed class HeroesLoaderTests
         readOnlyConfig.IsOnline.Should().BeFalse();
         readOnlyConfig.DownloadMissingLocalFiles.Should().BeTrue();
         readOnlyConfig.CacheDirectory.Should().Be("cache");
+        readOnlyConfig.CacheMaxSize.Should().Be(500);
+        readOnlyConfig.CacheMaxUnusedAge.Should().Be(TimeSpan.FromDays(7));
         readOnlyConfig.LogFilePath.Should().Be("log.txt");
         readOnlyConfig.LogLevels.Should().Be(TACTLib.LogLevels.Warn | TACTLib.LogLevels.Error);
         readOnlyConfig.BodyReadIdleTimeout.Should().Be(TimeSpan.FromSeconds(5));
@@ -574,6 +648,8 @@ public sealed class HeroesLoaderTests
     [TestMethod]
     [DataRow(nameof(CASCStorageConfig.DownloadMissingLocalFiles))]
     [DataRow(nameof(CASCStorageConfig.CacheDirectory))]
+    [DataRow(nameof(CASCStorageConfig.CacheMaxSize))]
+    [DataRow(nameof(CASCStorageConfig.CacheMaxUnusedAge))]
     [DataRow(nameof(CASCStorageConfig.LogFilePath))]
     [DataRow(nameof(CASCStorageConfig.LogLevels))]
     [DataRow(nameof(CASCStorageConfig.BodyReadIdleTimeout))]
@@ -590,6 +666,8 @@ public sealed class HeroesLoaderTests
         {
             nameof(CASCStorageConfig.DownloadMissingLocalFiles) => () => readOnlyConfig.DownloadMissingLocalFiles = true,
             nameof(CASCStorageConfig.CacheDirectory) => () => readOnlyConfig.CacheDirectory = "cache",
+            nameof(CASCStorageConfig.CacheMaxSize) => () => readOnlyConfig.CacheMaxSize = 500,
+            nameof(CASCStorageConfig.CacheMaxUnusedAge) => () => readOnlyConfig.CacheMaxUnusedAge = TimeSpan.FromDays(7),
             nameof(CASCStorageConfig.LogFilePath) => () => readOnlyConfig.LogFilePath = "log.txt",
             nameof(CASCStorageConfig.LogLevels) => () => readOnlyConfig.LogLevels = TACTLib.LogLevels.Error,
             nameof(CASCStorageConfig.BodyReadIdleTimeout) => () => readOnlyConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5),
@@ -2244,6 +2322,8 @@ public sealed class HeroesLoaderTests
         CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig("heroes");
         cascConfig.DownloadMissingLocalFiles = true;
         cascConfig.CacheDirectory = "cache";
+        cascConfig.CacheMaxSize = 500;
+        cascConfig.CacheMaxUnusedAge = TimeSpan.FromDays(7);
         cascConfig.LogFilePath = "log.txt";
         cascConfig.LogLevels = TACTLib.LogLevels.Warn | TACTLib.LogLevels.Error;
         cascConfig.BodyReadIdleTimeout = TimeSpan.FromSeconds(5);

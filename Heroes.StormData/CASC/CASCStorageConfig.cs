@@ -1,4 +1,3 @@
-using TACTLib;
 using TACTLib.Client;
 using TACTLib.Protocol;
 
@@ -20,6 +19,16 @@ public sealed class CASCStorageConfig
     /// The default <see cref="PrefetchParallelism"/>.
     /// </summary>
     public const int DefaultPrefetchParallelism = 16;
+
+    /// <summary>
+    /// The default <see cref="CacheMaxSize"/>, 1 GiB.
+    /// </summary>
+    public const long DefaultCacheMaxSize = 1L << 30;
+
+    /// <summary>
+    /// The default <see cref="CacheMaxUnusedAge"/>, 30 days.
+    /// </summary>
+    public static readonly TimeSpan DefaultCacheMaxUnusedAge = TimeSpan.FromDays(30);
 
     private CASCStorageConfig(string? heroesDirectoryPath, string product, bool isOnline)
     {
@@ -75,8 +84,12 @@ public sealed class CASCStorageConfig
     /// or <see langword="null"/> to not keep them. The default is <see langword="null"/>.
     /// <para>
     /// It is used for an online storage, and for a local storage with <see cref="DownloadMissingLocalFiles"/> set. A file in it is never checked again or replaced,
-    /// because the files are stored under a hash of their contents, but nothing is removed either: the files of older builds stay until the directory is deleted.
-    /// An online load of the stormmods, gamestrings, and depot cache keeps about 335 MB.
+    /// because the files are stored under a hash of their contents. An online load of the stormmods, gamestrings, and depot cache keeps about 335 MB.
+    /// </para>
+    /// <para>
+    /// The directory is pruned when the storage is disposed, so it does not keep growing with each new build: the files that went unused for longer than
+    /// <see cref="CacheMaxUnusedAge"/> are deleted, then the least recently used files until it holds no more than <see cref="CacheMaxSize"/>.
+    /// Only the files the cache wrote are deleted, so the directory can be shared with other storages and other processes.
     /// </para>
     /// </summary>
     /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
@@ -90,6 +103,51 @@ public sealed class CASCStorageConfig
             field = value;
         }
     }
+
+    /// <summary>
+    /// Gets or sets the most bytes the <see cref="CacheDirectory"/> may hold once the storage is disposed, or <see langword="null"/> for no limit.
+    /// The least recently used files are deleted until it is under this. The default is <see cref="DefaultCacheMaxSize"/> (1 GiB).
+    /// It does nothing when <see cref="CacheDirectory"/> is not set.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public long? CacheMaxSize
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            if (value is not null)
+                ArgumentOutOfRangeException.ThrowIfNegative(value.Value, nameof(value));
+
+            field = value;
+        }
+    } = DefaultCacheMaxSize;
+
+    /// <summary>
+    /// Gets or sets how long a file in the <see cref="CacheDirectory"/> may go unused before it is deleted when the storage is disposed,
+    /// or <see langword="null"/> to keep files however long they go unused. The default is <see cref="DefaultCacheMaxUnusedAge"/> (30 days).
+    /// It does nothing when <see cref="CacheDirectory"/> is not set.
+    /// </summary>
+    /// <remarks>
+    /// A file is used when it is downloaded or read from the cache. The time is only updated when it is more than an hour old.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
+    /// <exception cref="InvalidOperationException">The config is read-only (<see cref="IsReadOnly"/>).</exception>
+    public TimeSpan? CacheMaxUnusedAge
+    {
+        get;
+        set
+        {
+            ThrowIfReadOnly();
+
+            if (value is not null)
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value.Value, TimeSpan.Zero, nameof(value));
+
+            field = value;
+        }
+    } = DefaultCacheMaxUnusedAge;
 
     /// <summary>
     /// Gets or sets the path of the file that TACTLib's log is written to while the storage is open, or <see langword="null"/> to not write a log.
@@ -259,6 +317,8 @@ public sealed class CASCStorageConfig
         {
             DownloadMissingLocalFiles = DownloadMissingLocalFiles,
             CacheDirectory = CacheDirectory,
+            CacheMaxSize = CacheMaxSize,
+            CacheMaxUnusedAge = CacheMaxUnusedAge,
             LogFilePath = LogFilePath,
             LogLevels = LogLevels,
             BodyReadIdleTimeout = BodyReadIdleTimeout,

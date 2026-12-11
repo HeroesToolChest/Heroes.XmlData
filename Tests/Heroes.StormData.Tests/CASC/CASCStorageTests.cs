@@ -1,4 +1,5 @@
 using TACTLib.Core.Product.MNDX;
+using TACTLib.Protocol;
 
 namespace Heroes.StormData.CASC.Tests;
 
@@ -201,6 +202,113 @@ public sealed class CASCStorageTests
 
         treeFiles.Should().BeEquivalentTo(entriesByPath.Keys);
         treeFiles.Should().OnlyContain(fullName => CASCStorage.NormalizePath(fullName) == fullName);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("   ")]
+    public void CreateCDNClient_NoCacheDirectory_ReturnsHttpClient(string? cacheDirectory)
+    {
+        // arrange
+        CASCStorageConfig config = HeroesLoader.GetOnlineCASCConfig(false);
+        config.CacheDirectory = cacheDirectory;
+        ICDNClient httpCDNClient = Substitute.For<ICDNClient>();
+
+        // act
+        ICDNClient result = CASCStorage.CreateCDNClient(config, httpCDNClient);
+
+        // assert
+        result.Should().BeSameAs(httpCDNClient);
+    }
+
+    [TestMethod]
+    public void CreateCDNClient_CacheDirectoryWithDefaultLimits_ReturnsCachingClientWithThem()
+    {
+        // arrange
+        CASCStorageConfig config = HeroesLoader.GetOnlineCASCConfig(false);
+        config.CacheDirectory = "cache";
+
+        // act
+        ICDNClient result = CASCStorage.CreateCDNClient(config, Substitute.For<ICDNClient>());
+
+        // assert
+        CachingCDNClient cachingCDNClient = result.Should().BeOfType<CachingCDNClient>().Subject;
+        cachingCDNClient.CacheDirectory.Should().Be(Path.GetFullPath("cache"));
+        cachingCDNClient.MaxCacheSize.Should().Be(CASCStorageConfig.DefaultCacheMaxSize);
+        cachingCDNClient.MaxUnusedAge.Should().Be(CASCStorageConfig.DefaultCacheMaxUnusedAge);
+    }
+
+    [TestMethod]
+    public void CreateCDNClient_CacheDirectoryWithChangedLimits_ReturnsCachingClientWithThem()
+    {
+        // arrange
+        CASCStorageConfig config = HeroesLoader.GetCASCConfig("heroes");
+        config.DownloadMissingLocalFiles = true;
+        config.CacheDirectory = "cache";
+        config.CacheMaxSize = null;
+        config.CacheMaxUnusedAge = TimeSpan.FromDays(7);
+
+        // act
+        ICDNClient result = CASCStorage.CreateCDNClient(config, Substitute.For<ICDNClient>());
+
+        // assert
+        CachingCDNClient cachingCDNClient = result.Should().BeOfType<CachingCDNClient>().Subject;
+        cachingCDNClient.MaxCacheSize.Should().BeNull();
+        cachingCDNClient.MaxUnusedAge.Should().Be(TimeSpan.FromDays(7));
+    }
+
+    [TestMethod]
+    public void PruneCache_NoCachingClient_ReturnsNull()
+    {
+        // act
+        CDNCachePruneResult? result = CASCStorage.PruneCache(null);
+
+        // assert
+        result.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void PruneCache_CachingClientFromConfig_DeletesFilesUnusedLongerThanTheConfigAllows()
+    {
+        // arrange
+        string cacheDirectory = Path.Combine(Path.GetTempPath(), "Heroes.StormData.Tests", Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            CASCStorageConfig config = HeroesLoader.GetOnlineCASCConfig(false);
+            config.CacheDirectory = cacheDirectory;
+            config.CacheMaxUnusedAge = TimeSpan.FromDays(30);
+
+            string unusedFilePath = CreateCacheFile(cacheDirectory, "abcdef01", 10, DateTime.UtcNow.AddDays(-31));
+            string usedFilePath = CreateCacheFile(cacheDirectory, "12345678", 20, DateTime.UtcNow.AddDays(-1));
+
+            CachingCDNClient cachingCDNClient = (CachingCDNClient)CASCStorage.CreateCDNClient(config, Substitute.For<ICDNClient>());
+
+            // act
+            CDNCachePruneResult? result = CASCStorage.PruneCache(cachingCDNClient);
+
+            // assert
+            result.Should().Be(new CDNCachePruneResult(1, 10, 1, 20));
+            File.Exists(unusedFilePath).Should().BeFalse();
+            File.Exists(usedFilePath).Should().BeTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDirectory))
+                Directory.Delete(cacheDirectory, true);
+        }
+    }
+
+    // a file where the cache keeps a downloaded data file: data/<ab>/<cd>/<abcd…>
+    private static string CreateCacheFile(string cacheDirectory, string key, int size, DateTime lastUsed)
+    {
+        string filePath = Path.Combine(cacheDirectory, "data", key[..2], key[2..4], key);
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        File.WriteAllBytes(filePath, new byte[size]);
+        File.SetLastWriteTimeUtc(filePath, lastUsed);
+
+        return filePath;
     }
 
     private static List<MNDXEntry> CreateEntries(params string[] paths) => [.. paths.Select(path => new MNDXEntry { Path = path })];

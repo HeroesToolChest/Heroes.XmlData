@@ -39,6 +39,9 @@ public sealed class CASCStorage : IDisposable
     // writes TACTLib's log to the config's LogFilePath, or null if there is no log file
     private readonly IDisposable? _log;
 
+    // keeps the downloaded files in the config's CacheDirectory, or null if there is none or the storage downloads nothing; pruned when the storage is disposed
+    private readonly CachingCDNClient? _cachingCDNClient;
+
     // by full path with '/' separators, case-insensitive, the same lookup as CASCLib
     private readonly Dictionary<string, MNDXEntry> _entriesByPath;
 
@@ -50,11 +53,12 @@ public sealed class CASCStorage : IDisposable
 
     private volatile bool _isDisposed;
 
-    private CASCStorage(CASCStorageConfig config, ClientHandler clientHandler, IDisposable? log)
+    private CASCStorage(CASCStorageConfig config, ClientHandler clientHandler, CachingCDNClient? cachingCDNClient, IDisposable? log)
     {
         Config = config;
 
         _clientHandler = clientHandler;
+        _cachingCDNClient = cachingCDNClient;
         _log = log;
         _productHandler = clientHandler.ProductHandler as ProductHandler_MNDX ?? throw new HeroesStormDataException("The CASC storage has no Heroes of the Storm root file.");
 
@@ -114,7 +118,8 @@ public sealed class CASCStorage : IDisposable
     internal CASCFolder Root { get; }
 
     /// <summary>
-    /// Closes the data files of a local storage, and the log file. Reading a file afterwards throws an <see cref="ObjectDisposedException"/>.
+    /// Closes the data files of a local storage, prunes the <see cref="CASCStorageConfig.CacheDirectory"/> (see <see cref="CASCStorageConfig.CacheMaxSize"/>
+    /// and <see cref="CASCStorageConfig.CacheMaxUnusedAge"/>), and closes the log file. Reading a file afterwards throws an <see cref="ObjectDisposedException"/>.
     /// Calling it again does nothing.
     /// </summary>
     public void Dispose()
@@ -131,6 +136,9 @@ public sealed class CASCStorage : IDisposable
 
         // a prefetch still downloading no longer adds its files
         _prefetchedFiles.Dispose();
+
+        // last of the files, so every file the storage read was marked as used, and before the log is closed, so the log says what was deleted
+        PruneCache(_cachingCDNClient);
 
         _log?.Dispose();
     }
@@ -177,11 +185,13 @@ public sealed class CASCStorage : IDisposable
 
         IDisposable? log = OpenLog(config);
 
+        ClientCreateArgs createArgs;
         ClientHandler clientHandler;
 
         try
         {
-            clientHandler = new(config.HeroesDirectoryPath, CreateClientCreateArgs(config, httpClient, progress));
+            createArgs = CreateClientCreateArgs(config, httpClient, progress);
+            clientHandler = new(config.HeroesDirectoryPath, createArgs);
         }
         catch
         {
@@ -189,7 +199,7 @@ public sealed class CASCStorage : IDisposable
             throw;
         }
 
-        return CreateOrDispose(config, clientHandler, log);
+        return CreateOrDispose(config, clientHandler, createArgs.CustomCDNClient as CachingCDNClient, log);
     }
 
     internal static async Task<CASCStorage> OpenAsync(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress, CancellationToken cancellationToken)
@@ -199,10 +209,12 @@ public sealed class CASCStorage : IDisposable
 
         IDisposable? log = OpenLog(config);
 
+        ClientCreateArgs createArgs;
         ClientHandler clientHandler;
         try
         {
-            clientHandler = await ClientHandler.CreateAsync(config.HeroesDirectoryPath, CreateClientCreateArgs(config, httpClient, progress), cancellationToken).ConfigureAwait(false);
+            createArgs = CreateClientCreateArgs(config, httpClient, progress);
+            clientHandler = await ClientHandler.CreateAsync(config.HeroesDirectoryPath, createArgs, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -210,7 +222,7 @@ public sealed class CASCStorage : IDisposable
             throw;
         }
 
-        return CreateOrDispose(config, clientHandler, log);
+        return CreateOrDispose(config, clientHandler, createArgs.CustomCDNClient as CachingCDNClient, log);
     }
 
     /// <summary>
@@ -320,6 +332,48 @@ public sealed class CASCStorage : IDisposable
             return path;
 
         return string.Join('/', path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// Gets the client a storage downloads its files with.
+    /// </summary>
+    /// <param name="config">The settings of the storage.</param>
+    /// <param name="httpCDNClient">The client that downloads the files.</param>
+    /// <returns>
+    /// A <see cref="CachingCDNClient"/> around <paramref name="httpCDNClient"/> that keeps the files in the config's <see cref="CASCStorageConfig.CacheDirectory"/>,
+    /// with the config's limits, or <paramref name="httpCDNClient"/> itself if there is no cache directory.
+    /// </returns>
+    internal static ICDNClient CreateCDNClient(CASCStorageConfig config, ICDNClient httpCDNClient)
+    {
+        if (string.IsNullOrWhiteSpace(config.CacheDirectory))
+            return httpCDNClient;
+
+        return new CachingCDNClient(httpCDNClient, config.CacheDirectory)
+        {
+            MaxCacheSize = config.CacheMaxSize,
+            MaxUnusedAge = config.CacheMaxUnusedAge,
+        };
+    }
+
+    /// <summary>
+    /// Prunes the cache of a storage without throwing, since it is done when the storage is disposed: a cache that can't be pruned is left as it is.
+    /// </summary>
+    /// <param name="cachingCDNClient">The client that keeps the storage's files, or <see langword="null"/> if the storage has no cache.</param>
+    /// <returns>What was deleted and what is left, or <see langword="null"/> if there is no cache or it could not be pruned.</returns>
+    internal static CDNCachePruneResult? PruneCache(CachingCDNClient? cachingCDNClient)
+    {
+        if (cachingCDNClient is null)
+            return null;
+
+        try
+        {
+            return cachingCDNClient.Prune();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Logger.Warn("CDN", $"Could not prune the cache in {cachingCDNClient.CacheDirectory}: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>
@@ -454,11 +508,11 @@ public sealed class CASCStorage : IDisposable
 
     private static IDisposable? OpenLog(CASCStorageConfig config) => string.IsNullOrWhiteSpace(config.LogFilePath) ? null : Logger.RegisterFile(config.LogFilePath, levels: config.LogLevels);
 
-    private static CASCStorage CreateOrDispose(CASCStorageConfig config, ClientHandler clientHandler, IDisposable? log)
+    private static CASCStorage CreateOrDispose(CASCStorageConfig config, ClientHandler clientHandler, CachingCDNClient? cachingCDNClient, IDisposable? log)
     {
         try
         {
-            return new CASCStorage(config, clientHandler, log);
+            return new CASCStorage(config, clientHandler, cachingCDNClient, log);
         }
         catch
         {
@@ -503,7 +557,7 @@ public sealed class CASCStorage : IDisposable
             {
                 BodyReadIdleTimeout = config.BodyReadIdleTimeout,
             };
-            createArgs.CustomCDNClient = string.IsNullOrWhiteSpace(config.CacheDirectory) ? httpCDNClient : new CachingCDNClient(httpCDNClient, config.CacheDirectory);
+            createArgs.CustomCDNClient = CreateCDNClient(config, httpCDNClient);
         }
 
         return createArgs;
