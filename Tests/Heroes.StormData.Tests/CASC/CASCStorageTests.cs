@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using TACTLib.Core;
+using TACTLib.Core.Key;
 using TACTLib.Core.Product.MNDX;
 using TACTLib.Protocol;
 
@@ -298,6 +301,189 @@ public sealed class CASCStorageTests
             if (Directory.Exists(cacheDirectory))
                 Directory.Delete(cacheDirectory, true);
         }
+    }
+
+    [TestMethod]
+    public void TryGetFileSize_FilesInEncodingTable_ReturnsTrueWithEachFilesSize()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath(
+        [
+            CreateEntry("mods/a/one.xml", 1),
+            CreateEntry("mods/a/two.xml", 2),
+            CreateEntry("mods/b/three.xml", 3),
+        ]);
+        EncodingHandler encodingHandler = CreateEncodingHandler((CreateKey(1), 100), (CreateKey(2), 0), (CreateKey(3), 123456));
+
+        // act
+        bool oneFound = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, "mods/a/one.xml", out long oneSize);
+        bool twoFound = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, "mods/a/two.xml", out long twoSize);
+        bool threeFound = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, "mods/b/three.xml", out long threeSize);
+
+        // assert
+        oneFound.Should().BeTrue();
+        oneSize.Should().Be(100);
+        twoFound.Should().BeTrue();
+        twoSize.Should().Be(0);
+        threeFound.Should().BeTrue();
+        threeSize.Should().Be(123456);
+    }
+
+    [TestMethod]
+    [DataRow("MODS/A/ONE.XML")]
+    [DataRow("mods\\a\\one.xml")]
+    [DataRow("/mods//a/one.xml/")]
+    public void TryGetFileSize_PathWithOtherCaseOrSeparators_ReturnsTrueWithSize(string path)
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        EncodingHandler encodingHandler = CreateEncodingHandler((CreateKey(1), 100));
+
+        // act
+        bool result = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, path, out long size);
+
+        // assert
+        result.Should().BeTrue();
+        size.Should().Be(100);
+    }
+
+    [TestMethod]
+    public void TryGetFileSize_SizeAboveIntMaxValue_ReturnsWholeSize()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/large.bin", 1)]);
+        EncodingHandler encodingHandler = CreateEncodingHandler((CreateKey(1), uint.MaxValue));
+
+        // act
+        bool result = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, "mods/a/large.bin", out long size);
+
+        // assert
+        result.Should().BeTrue();
+        size.Should().Be(uint.MaxValue);
+    }
+
+    [TestMethod]
+    [DataRow("mods/a/missing.xml")]
+    [DataRow("mods/a")]
+    [DataRow("")]
+    public void TryGetFileSize_PathNotInStorage_ReturnsFalseWithZeroSize(string path)
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        EncodingHandler encodingHandler = CreateEncodingHandler((CreateKey(1), 100));
+
+        // act
+        bool result = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, path, out long size);
+
+        // assert
+        result.Should().BeFalse();
+        size.Should().Be(0);
+    }
+
+    [TestMethod]
+    public void TryGetFileSize_KeyNotInEncodingTable_ReturnsFalseWithZeroSize()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 2)]);
+        EncodingHandler encodingHandler = CreateEncodingHandler((CreateKey(1), 100), (CreateKey(3), 300));
+
+        // act
+        bool result = CASCStorage.TryGetFileSize(entriesByPath, encodingHandler, "mods/a/one.xml", out long size);
+
+        // assert
+        result.Should().BeFalse();
+        size.Should().Be(0);
+    }
+
+    [TestMethod]
+    public void TryGetFileSize_NoEncodingHandler_ReturnsFalseWithZeroSize()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+
+        // act
+        bool result = CASCStorage.TryGetFileSize(entriesByPath, null, "mods/a/one.xml", out long size);
+
+        // assert
+        result.Should().BeFalse();
+        size.Should().Be(0);
+    }
+
+    // a key whose first byte is the id, so the keys sort by id
+    private static FullKey CreateKey(byte id)
+    {
+        byte[] bytes = new byte[FullKey.CASC_FULL_KEY_SIZE];
+        bytes[0] = id;
+        bytes[^1] = 0xAB;
+
+        return FullKey.FromByteArray(bytes);
+    }
+
+    private static MNDXEntry CreateEntry(string path, byte keyId) => new() { Path = path, Key = CreateKey(keyId) };
+
+    // an encoding file with one 1 KB page of content key entries, each with one encoded key, and no encoded key spec pages
+    private static EncodingHandler CreateEncodingHandler(params (FullKey CKey, uint ContentSize)[] entries)
+    {
+        const int pageSize = 1024;
+
+        // the entries of a page are found by a binary search, so they are in key order
+        (FullKey CKey, uint ContentSize)[] sortedEntries = [.. entries.Order(Comparer<(FullKey CKey, uint ContentSize)>.Create((x, y) => x.CKey.CompareTo(y.CKey)))];
+
+        using MemoryStream stream = new();
+        using BinaryWriter writer = new(stream);
+
+        // header
+        writer.Write("EN"u8);
+        writer.Write((byte)1); // version
+        writer.Write((byte)FullKey.CASC_FULL_KEY_SIZE); // content key size
+        writer.Write((byte)FullKey.CASC_FULL_KEY_SIZE); // encoded key size
+        WriteUInt16BigEndian(writer, pageSize / 1024); // content key page size, in KB
+        WriteUInt16BigEndian(writer, pageSize / 1024); // encoded key spec page size, in KB
+        WriteUInt32BigEndian(writer, 1); // content key page count
+        WriteUInt32BigEndian(writer, 0); // encoded key spec page count
+        writer.Write((byte)0); // unknown
+        WriteUInt32BigEndian(writer, 0); // encoded key spec block size
+
+        // content key page header: the first key, then the page's MD5, which is not checked
+        writer.Write((ReadOnlySpan<byte>)sortedEntries[0].CKey);
+        writer.Write(new byte[16]);
+
+        // content key page: key count (1 byte), content size (40-bit big endian), content key, encoded keys; zeros after the last entry end the page
+        byte[] page = new byte[pageSize];
+        int offset = 0;
+
+        foreach ((FullKey cKey, uint contentSize) in sortedEntries)
+        {
+            page[offset++] = 1;
+            page[offset++] = 0; // high byte of the 40-bit size
+            BinaryPrimitives.WriteUInt32BigEndian(page.AsSpan(offset), contentSize);
+            offset += sizeof(uint);
+            ((ReadOnlySpan<byte>)cKey).CopyTo(page.AsSpan(offset));
+            offset += FullKey.CASC_FULL_KEY_SIZE;
+            ((ReadOnlySpan<byte>)cKey).CopyTo(page.AsSpan(offset)); // the encoded key, not used here
+            offset += FullKey.CASC_FULL_KEY_SIZE;
+        }
+
+        writer.Write(page);
+        writer.Flush();
+
+        stream.Position = 0;
+
+        return new EncodingHandler(stream, leaveOpen: true);
+    }
+
+    private static void WriteUInt16BigEndian(BinaryWriter writer, ushort value)
+    {
+        Span<byte> buffer = stackalloc byte[sizeof(ushort)];
+        BinaryPrimitives.WriteUInt16BigEndian(buffer, value);
+        writer.Write(buffer);
+    }
+
+    private static void WriteUInt32BigEndian(BinaryWriter writer, uint value)
+    {
+        Span<byte> buffer = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32BigEndian(buffer, value);
+        writer.Write(buffer);
     }
 
     // a file where the cache keeps a downloaded data file: data/<ab>/<cd>/<abcd…>

@@ -1,5 +1,6 @@
 using TACTLib.Client;
 using TACTLib.Config;
+using TACTLib.Core;
 using TACTLib.Core.Product.MNDX;
 using TACTLib.Protocol;
 using TACTLib.Protocol.NGDP;
@@ -178,6 +179,23 @@ public sealed class CASCStorage : IDisposable
         return EnumerateFiles(folder);
     }
 
+    /// <summary>
+    /// Gets the size of a file without reading it. The path is case-insensitive, and either '/' or '\' may be used as the separator.
+    /// </summary>
+    /// <param name="path">The full path of the file in the storage (e.g. <c>mods/core.stormmod/base.stormdata/gamedata.xml</c>).</param>
+    /// <param name="size">When this method returns <see langword="true"/>, the size of the file's contents in bytes, as it is once read; otherwise 0.</param>
+    /// <returns><see langword="true"/> if the file exists and its size is known; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    /// <remarks>
+    /// The size is read from the storage's encoding table, which is loaded when the storage is opened, so an online storage downloads nothing.
+    /// </remarks>
+    public bool TryGetFileSize(string path, out long size)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        return TryGetFileSize(_entriesByPath, _clientHandler.EncodingHandler, path, out size);
+    }
+
     internal static CASCStorage Open(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress)
     {
         // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
@@ -321,6 +339,22 @@ public sealed class CASCStorage : IDisposable
         }
 
         return root;
+    }
+
+    // the size of a file of entriesByPath (see CreateEntriesByPath), from its content key's entry in the encoding table
+    internal static bool TryGetFileSize(Dictionary<string, MNDXEntry> entriesByPath, EncodingHandler? encodingHandler, string path, out long size)
+    {
+        size = 0;
+
+        if (encodingHandler is null || !entriesByPath.TryGetValue(NormalizePath(path), out MNDXEntry? entry))
+            return false;
+
+        if (!encodingHandler.TryGetContentSize(entry.Key, out uint contentSize))
+            return false;
+
+        size = contentSize;
+
+        return true;
     }
 
     // a path as the storage keeps it: '/' as the separator, with no empty names (no leading, trailing or doubled separators).
