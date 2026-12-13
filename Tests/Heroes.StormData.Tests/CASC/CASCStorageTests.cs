@@ -577,6 +577,134 @@ public sealed class CASCStorageTests
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    [TestMethod]
+    public void PrefetchCore_NotCanceled_KeepsFilesUntilScopeIsDisposed()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1), CreateEntry("mods/a/two.xml", 2)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using MemoryStream one = new();
+        using MemoryStream two = new();
+
+        // act
+        IDisposable? scope = CASCStorage.PrefetchCore(
+            entriesByPath,
+            prefetchedFiles,
+            (key, _) => Task.FromResult<Stream?>(key == CreateKey(1) ? one : two),
+            ["mods/a/one.xml", "MODS\\A\\TWO.XML", "mods/a/missing.xml"],
+            1,
+            TestContext.CancellationToken);
+
+        bool keptBeforeDispose = prefetchedFiles.Contains("mods/a/one.xml") && prefetchedFiles.Contains("mods/a/two.xml");
+        scope?.Dispose();
+
+        // assert
+        scope.Should().NotBeNull();
+        keptBeforeDispose.Should().BeTrue();
+        prefetchedFiles.Contains("mods/a/one.xml").Should().BeFalse();
+        prefetchedFiles.Contains("mods/a/two.xml").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void PrefetchCore_CanceledAfterAFileWasDownloaded_ThrowsAndReleasesTheDownloadedFile()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1), CreateEntry("mods/a/two.xml", 2)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using CancellationTokenSource cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        using MemoryStream one = new();
+        List<FullKey> openedKeys = [];
+
+        // one at a time, so the second file is only started after the cancel
+        Task<Stream?> OpenCKeyAsync(FullKey key, CancellationToken token)
+        {
+            openedKeys.Add(key);
+            cancellationTokenSource.Cancel();
+
+            return Task.FromResult<Stream?>(one);
+        }
+
+        // act
+        Action act = () => CASCStorage.PrefetchCore(entriesByPath, prefetchedFiles, OpenCKeyAsync, ["mods/a/one.xml", "mods/a/two.xml"], 1, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        openedKeys.Should().ContainSingle().Which.Should().Be(CreateKey(1));
+        prefetchedFiles.Contains("mods/a/one.xml").Should().BeFalse();
+        one.CanRead.Should().BeFalse("the downloaded file is released, which disposes it");
+    }
+
+    [TestMethod]
+    public void PrefetchCore_DownloadThrowsForTheCancel_IsNotKeptAsAFailedDownload()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using CancellationTokenSource cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+
+        // the cancel stops the download in progress
+        Task<Stream?> OpenCKeyAsync(FullKey key, CancellationToken token)
+        {
+            cancellationTokenSource.Cancel();
+
+            return Task.FromCanceled<Stream?>(token);
+        }
+
+        // act
+        Action act = () => CASCStorage.PrefetchCore(entriesByPath, prefetchedFiles, OpenCKeyAsync, ["mods/a/one.xml"], 1, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        prefetchedFiles.Contains("mods/a/one.xml").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void PrefetchCore_DownloadTimesOutWithoutACancel_IsKeptAsAFailedDownload()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+
+        // an HttpClient timeout throws a TaskCanceledException, which is a failed download, not a cancel
+        static Task<Stream?> OpenCKeyAsync(FullKey key, CancellationToken token) => Task.FromException<Stream?>(new TaskCanceledException("timed out"));
+
+        // act
+        using IDisposable? scope = CASCStorage.PrefetchCore(entriesByPath, prefetchedFiles, OpenCKeyAsync, ["mods/a/one.xml"], 1, TestContext.CancellationToken);
+        Action read = () => prefetchedFiles.TryTake("mods/a/one.xml", out _);
+
+        // assert
+        scope.Should().NotBeNull();
+        read.Should().Throw<TaskCanceledException>().WithMessage("timed out");
+    }
+
+    [TestMethod]
+    public void PrefetchCore_AlreadyCanceled_ThrowsWithoutDownloading()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+        bool isOpened = false;
+
+        // act
+        Action act = () => CASCStorage.PrefetchCore(
+            entriesByPath,
+            prefetchedFiles,
+            (_, _) =>
+            {
+                isOpened = true;
+                return Task.FromResult<Stream?>(null);
+            },
+            ["mods/a/one.xml"],
+            1,
+            cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        isOpened.Should().BeFalse();
+    }
+
     // a key whose first byte is the id, so the keys sort by id
     private static FullKey CreateKey(byte id)
     {

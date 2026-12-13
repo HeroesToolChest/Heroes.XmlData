@@ -33,12 +33,19 @@ internal interface IStormMod
     /// <returns>The dependencies, or an empty list if there is no <c>documentinfo</c> file or it could not be read.</returns>
     IReadOnlyList<MapDependency> GetMapDependencies();
 
-    void LoadStormFiles();
+    /// <summary>
+    /// Loads the files of this <c>stormmod</c> into the <see cref="ModContainer"/>, then the <c>stormmods</c> listed in its <c>includes.xml</c> file.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel loading. It is checked between files, and it also cancels the downloads of an online storage.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. The files read before the cancel stay loaded.</exception>
+    void LoadStormFiles(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Loads the <c>gamestrings.txt</c> file of a locale into the <see cref="ModContainer"/>, then the gamestrings of the included <c>stormmods</c>
     /// (the ones loaded from the <c>includes.xml</c> file by <see cref="LoadStormFiles"/>).
     /// </summary>
     /// <param name="stormLocale">The locale of the gamestrings to load.</param>
-    void LoadStormGameStrings(StormLocale stormLocale);
+    /// <param name="cancellationToken">A token to cancel loading. It is checked before each <c>stormmod's</c> file.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. The gamestrings read before the cancel stay loaded.</exception>
+    void LoadStormGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default);
 }

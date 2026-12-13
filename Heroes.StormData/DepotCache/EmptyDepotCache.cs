@@ -9,7 +9,7 @@ internal sealed class EmptyDepotCache : IDepotCache
     public DepotCacheData Data { get; } = new();
 
     /// <inheritdoc/>
-    public void LoadDepotCache()
+    public void LoadDepotCache(CancellationToken cancellationToken = default)
     {
     }
 }

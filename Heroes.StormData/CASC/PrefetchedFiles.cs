@@ -88,7 +88,7 @@ internal sealed class PrefetchedFiles : IDisposable
     /// <remarks>
     /// It does not take the lock that adding a file takes, so it must not be called while files are still being added for <paramref name="paths"/>,
     /// or a file added after its path is released would be kept until the store is disposed. A prefetch scope is only created once all of its
-    /// downloads have finished (see <see cref="CASCStorage.Prefetch(IEnumerable{string})"/>), so its paths are no longer being added when it releases them.
+    /// downloads have finished (see <see cref="CASCStorage.Prefetch(IEnumerable{string}, CancellationToken)"/>), so its paths are no longer being added when it releases them.
     /// </remarks>
     public void Release(IEnumerable<string> paths)
     {

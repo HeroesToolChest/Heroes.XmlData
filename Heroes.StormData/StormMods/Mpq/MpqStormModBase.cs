@@ -29,14 +29,17 @@ internal abstract class MpqStormModBase<T> : StormModBase<T>
 
     protected override bool IsMpqArchive => true;
 
-    public override void LoadStormFiles()
+    public override void LoadStormFiles(CancellationToken cancellationToken = default)
     {
+        // checked before the archive is opened, which for an online storage downloads it
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!TryOpenArchive(out bool openedArchive))
             return;
 
         try
         {
-            base.LoadStormFiles();
+            base.LoadStormFiles(cancellationToken);
         }
         finally
         {
@@ -45,14 +48,17 @@ internal abstract class MpqStormModBase<T> : StormModBase<T>
         }
     }
 
-    public override void LoadStormGameStrings(StormLocale stormLocale)
+    public override void LoadStormGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default)
     {
+        // checked before the archive is opened, which for an online storage downloads it
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!TryOpenArchive(out bool openedArchive))
             return;
 
         try
         {
-            base.LoadStormGameStrings(stormLocale);
+            base.LoadStormGameStrings(stormLocale, cancellationToken);
         }
         finally
         {
@@ -77,13 +83,13 @@ internal abstract class MpqStormModBase<T> : StormModBase<T>
         }
     }
 
-    protected override void LoadGameDataDirectory()
+    protected override void LoadGameDataDirectory(CancellationToken cancellationToken)
     {
         if (!TryGetArchiveFolder(GameDataDirectoryPath, out MpqFolder? gameDataFolder))
             return;
 
         // only the files in the directory, not the subdirectories
-        LoadGameDataFiles(GetFullPaths(gameDataFolder.Files.Values, XmlFileExtension));
+        LoadGameDataFiles(GetFullPaths(gameDataFolder.Files.Values, XmlFileExtension), cancellationToken);
     }
 
     protected override void LoadStormLayoutDirectory()

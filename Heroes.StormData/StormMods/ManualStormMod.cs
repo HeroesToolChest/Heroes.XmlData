@@ -68,7 +68,8 @@ internal sealed class ManualStormMod : IStormMod
 
     public IReadOnlyList<MapDependency> GetMapDependencies() => [];
 
-    public void LoadStormFiles()
+    // the token is not used: the data is already in memory, and HeroesLoader.LoadCustomMod does not cancel loading it
+    public void LoadStormFiles(CancellationToken cancellationToken = default)
     {
         // the same order as a stormmod's files (see StormModBase), so the asset texts are there for the elements
         for (int i = 0; i < _stormStyleDocuments.Count; i++)
@@ -99,8 +100,11 @@ internal sealed class ManualStormMod : IStormMod
         }
     }
 
-    public void LoadStormGameStrings(StormLocale stormLocale)
+    public void LoadStormGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default)
     {
+        // the data is in memory, so it is only checked once
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!_gameStringsByLocale.TryGetValue(stormLocale, out string[]? gameStrings) || gameStrings.Length == 0)
             return;
 

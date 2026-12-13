@@ -26,11 +26,11 @@ internal abstract class DepotCacheBase<T> : IDepotCache
     protected T HeroesSource { get; }
 
     /// <inheritdoc/>
-    public void LoadDepotCache()
+    public void LoadDepotCache(CancellationToken cancellationToken = default)
     {
         Data.Clear();
 
-        FindMapRootData();
+        FindMapRootData(cancellationToken);
     }
 
     protected static bool IsS2MVFile(string filePath) => Path.GetExtension(filePath).Equals(".s2mv", StringComparison.OrdinalIgnoreCase);
@@ -40,7 +40,8 @@ internal abstract class DepotCacheBase<T> : IDepotCache
     /// <summary>
     /// Finds the <c>.s2mv</c> and <c>.s2ma</c> files. All the <c>.s2mv</c> files must be added (<see cref="AddS2MVFile"/>) before the <c>.s2ma</c> files (<see cref="AddS2maFile"/>).
     /// </summary>
-    protected abstract void FindMapRootData();
+    /// <param name="cancellationToken">A token to cancel loading, checked before each file.</param>
+    protected abstract void FindMapRootData(CancellationToken cancellationToken);
 
     /// <summary>
     /// Loads a <c>.s2mv</c> file and adds it to <see cref="Data"/> if it is a map root file.

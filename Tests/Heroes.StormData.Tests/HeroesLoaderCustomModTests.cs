@@ -3,7 +3,7 @@ using System.Xml.Linq;
 namespace Heroes.StormData.Tests;
 
 /// <summary>
-/// Tests <see cref="HeroesLoader.LoadWithEmpty"/>, <see cref="HeroesLoader.LoadCustomMod(ManualModLoader)"/>, and <see cref="HeroesLoader.UnloadCustomMods"/>,
+/// Tests <see cref="HeroesLoader.LoadWithEmpty"/>, <see cref="HeroesLoader.LoadCustomMod(ManualModLoader, CancellationToken)"/>, and <see cref="HeroesLoader.UnloadCustomMods"/>,
 /// with the data loaded the same way as from files.
 /// </summary>
 [TestClass]

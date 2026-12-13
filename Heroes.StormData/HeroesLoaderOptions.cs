@@ -1,7 +1,7 @@
 namespace Heroes.StormData;
 
 /// <summary>
-/// Describes what a <see cref="HeroesLoader"/> should have loaded. Used by <see cref="HeroesLoader.Load(HeroesLoaderOptions)"/>,
+/// Describes what a <see cref="HeroesLoader"/> should have loaded. Used by <see cref="HeroesLoader.Load(HeroesLoaderOptions, CancellationToken)"/>,
 /// which loads everything in the correct order and loads the gamestrings only once.
 /// </summary>
 public sealed class HeroesLoaderOptions

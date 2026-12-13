@@ -3,7 +3,7 @@ using System.Xml.Linq;
 namespace Heroes.StormData;
 
 /// <summary>
-/// Builds a custom <c>stormmod</c> from data given in code instead of from files, to load with <see cref="HeroesLoader.LoadCustomMod(ManualModLoader)"/>.
+/// Builds a custom <c>stormmod</c> from data given in code instead of from files, to load with <see cref="HeroesLoader.LoadCustomMod(ManualModLoader, CancellationToken)"/>.
 /// <para>
 /// The data is loaded into the <see cref="StormModType.Custom"/> layer, which overrides the base and map layers.
 /// </para>
@@ -134,7 +134,7 @@ public sealed class ManualModLoader
     /// <summary>
     /// Adds unparsed gamestrings of a locale, the same as the lines of a <c>gamestrings.txt</c> file.
     /// <para>
-    /// They are loaded whenever the gamestrings of <paramref name="locale"/> are, including by every later call to <see cref="HeroesLoader.LoadGameStrings(StormLocale)"/>,
+    /// They are loaded whenever the gamestrings of <paramref name="locale"/> are, including by every later call to <see cref="HeroesLoader.LoadGameStrings(StormLocale, CancellationToken)"/>,
     /// and when the mod is loaded if that locale's gamestrings are already loaded. A later line with the same <c>id</c> replaces the earlier value.
     /// </para>
     /// </summary>
@@ -227,7 +227,7 @@ public sealed class ManualModLoader
 
     /// <summary>
     /// Adds maps, the data that is otherwise from the <c>.s2ma</c> and <c>.s2mv</c> files of the depot cache, so <see cref="HeroesLoader.GetMapTitles"/>,
-    /// <see cref="HeroesLoader.StormMapExists(string?)"/>, and <see cref="HeroesLoader.GetStormMap(string)"/> find them by their <see cref="StormMap.Name"/>.
+    /// <see cref="HeroesLoader.StormMapExists(string?, CancellationToken)"/>, and <see cref="HeroesLoader.GetStormMap(string, CancellationToken)"/> find them by their <see cref="StormMap.Name"/>.
     /// <para>
     /// A map overrides a map in the depot cache with the same title, and a map with an empty or white space title is skipped.
     /// </para>

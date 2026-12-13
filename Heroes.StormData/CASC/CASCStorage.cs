@@ -208,7 +208,7 @@ public sealed class CASCStorage : IDisposable
     /// <exception cref="FileNotFoundException">The file does not exist in the storage, or it could not be read (e.g. its content key is not in the encoding table).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="Exception">
-    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string})"/>),
+    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string}, CancellationToken)"/>),
     /// that download's error is thrown, and the file is not downloaded again.
     /// </exception>
     /// <remarks>
@@ -464,6 +464,54 @@ public sealed class CASCStorage : IDisposable
         }
     }
 
+    // the downloads of Prefetch: the files of entriesByPath (see CreateEntriesByPath) are opened by their content keys with openCKeyAsync, maxDegreeOfParallelism at a time,
+    // and kept in prefetchedFiles. A path that is already kept there is skipped.
+    internal static IDisposable? PrefetchCore(
+        Dictionary<string, MNDXEntry> entriesByPath,
+        PrefetchedFiles prefetchedFiles,
+        Func<FullKey, CancellationToken, Task<Stream?>> openCKeyAsync,
+        IEnumerable<string> paths,
+        int maxDegreeOfParallelism,
+        CancellationToken cancellationToken)
+    {
+        List<(string Path, MNDXEntry Entry)> files = [];
+        HashSet<string> addedPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string path in paths)
+        {
+            string normalizedPath = NormalizePath(path);
+
+            if (addedPaths.Add(normalizedPath) && !prefetchedFiles.Contains(normalizedPath) && entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
+                files.Add((normalizedPath, entry));
+        }
+
+        if (files.Count == 0)
+            return null;
+
+        ParallelOptions parallelOptions = new()
+        {
+            MaxDegreeOfParallelism = maxDegreeOfParallelism,
+            TaskScheduler = TaskScheduler.Default,
+            CancellationToken = cancellationToken,
+        };
+
+        List<string> prefetchedPaths = files.ConvertAll(file => file.Path);
+
+        try
+        {
+            Parallel.ForEachAsync(files, parallelOptions, (file, token) => PrefetchFileAsync(prefetchedFiles, openCKeyAsync, file, token)).GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // the caller gets no scope to release them, so the files downloaded before the cancel are released here.
+            // ForEachAsync only ends once all of its downloads have, so none are added after this
+            prefetchedFiles.Release(prefetchedPaths);
+            throw;
+        }
+
+        return new PrefetchScope(prefetchedFiles, prefetchedPaths);
+    }
+
     /// <summary>
     /// Gets a value indicating whether a file exists. The path is case-insensitive, and either '/' or '\' may be used as the separator.
     /// </summary>
@@ -484,7 +532,7 @@ public sealed class CASCStorage : IDisposable
     /// <returns>The file's contents, or <see langword="null"/> if the file does not exist or could not be read.</returns>
     /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
     /// <exception cref="Exception">
-    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string})"/>),
+    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string}, CancellationToken)"/>),
     /// that download's error is thrown, and the file is not downloaded again.
     /// </exception>
     internal Stream? OpenFile(string path)
@@ -508,10 +556,14 @@ public sealed class CASCStorage : IDisposable
     /// Does nothing for a local storage.
     /// </summary>
     /// <param name="paths">The full paths of the files that are about to be read. Paths that do not exist are skipped.</param>
+    /// <param name="cancellationToken">A token to cancel the downloads, including the ones in progress.</param>
     /// <returns>
     /// A scope to dispose when the files have been read, which releases the files that were not read; or <see langword="null"/> if nothing was downloaded.
     /// </returns>
     /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled. The files that were downloaded before the cancel are released, so none are kept.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// The loading that reads the files is synchronous, so this waits for the downloads, which run on the thread pool.
@@ -521,37 +573,15 @@ public sealed class CASCStorage : IDisposable
     /// without downloading the file again and waiting for the same servers a second time. After the scope is disposed, reading it downloads it again.
     /// </para>
     /// </remarks>
-    internal IDisposable? Prefetch(IEnumerable<string> paths)
+    internal IDisposable? Prefetch(IEnumerable<string> paths, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (!Config.IsOnline)
             return null;
 
-        List<(string Path, MNDXEntry Entry)> files = [];
-        HashSet<string> addedPaths = new(StringComparer.OrdinalIgnoreCase);
-
-        foreach (string path in paths)
-        {
-            string normalizedPath = NormalizePath(path);
-
-            if (addedPaths.Add(normalizedPath) && !_prefetchedFiles.Contains(normalizedPath) && _entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
-                files.Add((normalizedPath, entry));
-        }
-
-        if (files.Count == 0)
-            return null;
-
-        ParallelOptions parallelOptions = new()
-        {
-            // the config is a read-only copy, so this is what the storage was opened with
-            MaxDegreeOfParallelism = Config.EffectivePrefetchParallelism,
-            TaskScheduler = TaskScheduler.Default,
-        };
-
-        Parallel.ForEachAsync(files, parallelOptions, PrefetchFileAsync).GetAwaiter().GetResult();
-
-        return new PrefetchScope(_prefetchedFiles, files.ConvertAll(file => file.Path));
+        // the config is a read-only copy, so this is what the storage was opened with
+        return PrefetchCore(_entriesByPath, _prefetchedFiles, _clientHandler.OpenCKeyAsync, paths, Config.EffectivePrefetchParallelism, cancellationToken);
     }
 
     // the same .build.info file and product lookup that the storage is opened with (see TACTLib's ClientHandler)
@@ -677,6 +707,36 @@ public sealed class CASCStorage : IDisposable
         return folder;
     }
 
+    private static async ValueTask PrefetchFileAsync(
+        PrefetchedFiles prefetchedFiles,
+        Func<FullKey, CancellationToken, Task<Stream?>> openCKeyAsync,
+        (string Path, MNDXEntry Entry) file,
+        CancellationToken cancellationToken)
+    {
+        Stream? stream;
+
+        // a cancel is not kept as a failed download (see the catch's filter): it is thrown, which stops the prefetch
+        try
+        {
+            stream = await openCKeyAsync(file.Entry.Key, cancellationToken).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Do not catch general exception types
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031 // Do not catch general exception types
+        {
+            // kept, so reading the file throws it instead of downloading the file again and waiting for the same servers a second time
+            prefetchedFiles.AddFailure(file.Path, exception);
+            return;
+        }
+
+        if (stream is null)
+            return;
+
+        // not added if the storage is disposed, or the file was already prefetched
+        if (!prefetchedFiles.TryAdd(file.Path, stream))
+            await stream.DisposeAsync().ConfigureAwait(false);
+    }
+
     // null or empty is the root
     private bool TryGetFolder(string? directory, [NotNullWhen(true)] out CASCFolder? folder)
     {
@@ -687,31 +747,6 @@ public sealed class CASCStorage : IDisposable
         }
 
         return Root.TryGetLastDirectory(directory, out folder);
-    }
-
-    private async ValueTask PrefetchFileAsync((string Path, MNDXEntry Entry) file, CancellationToken cancellationToken)
-    {
-        Stream? stream;
-
-        try
-        {
-            stream = await _clientHandler.OpenCKeyAsync(file.Entry.Key, cancellationToken).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception exception)
-#pragma warning restore CA1031 // Do not catch general exception types
-        {
-            // kept, so reading the file throws it instead of downloading the file again and waiting for the same servers a second time
-            _prefetchedFiles.AddFailure(file.Path, exception);
-            return;
-        }
-
-        if (stream is null)
-            return;
-
-        // not added if the storage is disposed, or the file was already prefetched
-        if (!_prefetchedFiles.TryAdd(file.Path, stream))
-            await stream.DisposeAsync().ConfigureAwait(false);
     }
 
     private sealed class PrefetchScope : IDisposable

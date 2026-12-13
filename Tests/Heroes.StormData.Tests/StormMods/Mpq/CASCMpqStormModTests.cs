@@ -215,7 +215,7 @@ public sealed class CASCMpqStormModTests
         CASCMpqStormMod cascMpqStormMod = CreateCASCMpqStormMod(_archivePath);
 
         // act
-        Action act = cascMpqStormMod.LoadStormFiles;
+        Action act = () => cascMpqStormMod.LoadStormFiles();
 
         // assert
         act.Should().NotThrow();
@@ -254,7 +254,7 @@ public sealed class CASCMpqStormModTests
         CASCMpqStormMod cascMpqStormMod = CreateCASCMpqStormMod(_archivePath);
 
         // act
-        Action act = cascMpqStormMod.LoadStormFiles;
+        Action act = () => cascMpqStormMod.LoadStormFiles();
 
         // assert
         act.Should().Throw<MpqHeroesToolException>();
@@ -277,6 +277,59 @@ public sealed class CASCMpqStormModTests
         cascMpqStormMod.ModContainer.LoadedStormLayoutFiles.Should().HaveCount(2);
         cascMpqStormMod.ModContainer.LoadedAssetFiles.Should().HaveCount(2);
         _openedStreams.Should().HaveCount(2).And.OnlyContain(x => !x.CanRead);
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_AlreadyCanceled_ThrowsWithoutOpeningTheArchive()
+    {
+        // arrange
+        AddCASCFile(_archivePath, _testArchiveData);
+        CASCMpqStormMod cascMpqStormMod = CreateCASCMpqStormMod(_archivePath);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => cascMpqStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        _openedStreams.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_CanceledAfterTheArchiveIsOpened_ThrowsBeforeLoadingAnyFileAndClosesTheArchive()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        AddCASCFile(_archivePath, _testArchiveData, cancellationTokenSource.Cancel);
+        CASCMpqStormMod cascMpqStormMod = CreateCASCMpqStormMod(_archivePath);
+
+        // act
+        Action act = () => cascMpqStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        cascMpqStormMod.ModContainer.LoadedXmlFiles.Should().BeEmpty();
+        _openedStreams.Should().ContainSingle().Which.CanRead.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void LoadStormGameStrings_AlreadyCanceled_ThrowsWithoutOpeningTheArchive()
+    {
+        // arrange
+        AddCASCFile(_mapArchivePath, _mapArchiveData);
+        CASCMpqStormMod cascMpqStormMod = CreateCASCMpqStormMod(_mapArchivePath, StormModType.Map);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => cascMpqStormMod.LoadStormGameStrings(StormLocale.ENUS, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        _openedStreams.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -373,7 +426,8 @@ public sealed class CASCMpqStormModTests
     /// </summary>
     /// <param name="filePath">The path of the file.</param>
     /// <param name="data">The content of the file.</param>
-    private void AddCASCFile(string filePath, byte[] data)
+    /// <param name="onOpen">Run each time the file is opened, before its stream is returned.</param>
+    private void AddCASCFile(string filePath, byte[] data, Action? onOpen = null)
     {
         _cascHandlerWrapper.FileExists(filePath).Returns(true);
 
@@ -382,6 +436,8 @@ public sealed class CASCMpqStormModTests
         {
             MemoryStream stream = new(data, writable: false);
             _openedStreams.Add(stream);
+
+            onOpen?.Invoke();
 
             return stream;
         });

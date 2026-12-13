@@ -125,8 +125,10 @@ internal abstract class StormModBase<T> : IStormMod
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private string DebuggerDisplay => $"{{{GetType().Name}, Name = \"{Name}\", ModType = {ModType}, Path = \"{RelativeStormModPath}\"}}";
 
-    public virtual void LoadStormFiles()
+    public virtual void LoadStormFiles(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         LoadFontStylesFile();
         LoadStormLayoutDirectory();
         LoadAssetsDirectory();
@@ -135,19 +137,21 @@ internal abstract class StormModBase<T> : IStormMod
         // the order the game loads the XML files in, first the files in the gamedata directory that are not listed in the gamedata.xml file,
         // then the files listed in the gamedata.xml file, so the gamedata.xml file is read before the directory is loaded
         ReadGameDataXmlFile();
-        LoadGameDataDirectory();
-        LoadGameDataXmlFiles();
+        LoadGameDataDirectory(cancellationToken);
+        LoadGameDataXmlFiles(cancellationToken);
 
-        LoadIncludesStormMods();
+        LoadIncludesStormMods(cancellationToken);
     }
 
-    public virtual void LoadStormGameStrings(StormLocale stormLocale)
+    public virtual void LoadStormGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         LoadGameStringFile(stormLocale);
 
         // same order as LoadStormFiles, this stormmod first, then the included stormmods
         foreach (IStormMod stormMod in _includesStormModsCache)
-            stormMod.LoadStormGameStrings(stormLocale);
+            stormMod.LoadStormGameStrings(stormLocale, cancellationToken);
     }
 
     public virtual IReadOnlyList<MapDependency> GetMapDependencies()
@@ -166,7 +170,8 @@ internal abstract class StormModBase<T> : IStormMod
     /// Loads the XML files from the <see cref="GameDataDirectoryPath"/>. Only this directory and not the subdirectories.
     /// The files in the subdirectories, and the files in this directory that are listed in the <c>gamedata.xml</c> file, are loaded from <see cref="LoadGameDataXmlFiles"/>.
     /// </summary>
-    protected abstract void LoadGameDataDirectory();
+    /// <param name="cancellationToken">A token to cancel loading, checked before each file.</param>
+    protected abstract void LoadGameDataDirectory(CancellationToken cancellationToken);
 
     /// <summary>
     /// Loads the assets files from the <see cref="AssetsDirectoryPath"/>. Include all subdirectories.
@@ -183,10 +188,13 @@ internal abstract class StormModBase<T> : IStormMod
     /// A file that is listed in the <c>gamedata.xml</c> file is not loaded here, it is loaded at its listed position from <see cref="LoadGameDataXmlFiles"/>.
     /// </summary>
     /// <param name="files">The full paths of the XML files.</param>
-    protected void LoadGameDataFiles(IEnumerable<string> files)
+    /// <param name="cancellationToken">A token to cancel loading, checked before each file.</param>
+    protected void LoadGameDataFiles(IEnumerable<string> files, CancellationToken cancellationToken)
     {
         foreach (string file in files)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // keep the path found in the directory, the casing can differ from the one in the gamedata.xml file
             if (_xmlFilePathByGameDataXmlFilePath.ContainsKey(file))
                 _xmlFilePathByGameDataXmlFilePath[file] = file;
@@ -331,10 +339,13 @@ internal abstract class StormModBase<T> : IStormMod
     /// Loads and adds the XML files listed in the <c>gamedata.xml</c> file, in the listed order.
     /// This includes the listed files that are directly in the <c>gamedata</c> directory, which are skipped by <see cref="LoadGameDataFiles"/>.
     /// </summary>
-    private void LoadGameDataXmlFiles()
+    /// <param name="cancellationToken">A token to cancel loading, checked before each file.</param>
+    private void LoadGameDataXmlFiles(CancellationToken cancellationToken)
     {
         foreach (string filePath in _gameDataXmlFilePaths)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             AddXmlFile(_xmlFilePathByGameDataXmlFilePath[filePath]);
         }
     }
@@ -343,7 +354,8 @@ internal abstract class StormModBase<T> : IStormMod
     /// Loads the <c>stormmods</c> listed in the <c>includes.xml</c> file and adds their containers to the <see cref="SourceContainer"/>.
     /// They have the same <see cref="StormModType"/> as this <c>stormmod</c>, so they load into the same data layer and are unloaded with it.
     /// </summary>
-    private void LoadIncludesStormMods()
+    /// <param name="cancellationToken">A token to cancel loading, passed to each included <c>stormmod</c>.</param>
+    private void LoadIncludesStormMods(CancellationToken cancellationToken)
     {
         if (!TryCreateXmlReader(IncludesXmlFilePath, out XmlReader? xmlReader))
             return;
@@ -357,7 +369,7 @@ internal abstract class StormModBase<T> : IStormMod
                 IStormMod stormMod = GetStormMod(path, ModType);
 
                 _includesStormModsCache.Add(stormMod);
-                stormMod.LoadStormFiles();
+                stormMod.LoadStormFiles(cancellationToken);
 
                 HeroesSource.SourceContainer.AddModContainer(stormMod.ModContainer);
             }

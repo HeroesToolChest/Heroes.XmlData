@@ -333,6 +333,72 @@ public sealed class HeroesSourceBaseTests
     }
 
     [TestMethod]
+    public void LoadStormModsAndLoadGameStrings_WithToken_PassItToEachStormMod()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+        string[] stormModDirectories = ["core.stormmod", "heroes.stormmod", "heroesdata.stormmod"];
+
+        // act
+        _heroesSource.LoadStormMods(token);
+        _heroesSource.LoadGameStrings(StormLocale.DEDE, token);
+
+        // assert
+        foreach (string stormModDirectory in stormModDirectories)
+        {
+            IStormMod stormMod = _heroesSource.StormModsByDirectoryPath[Path.Combine(_modsDirectoryPath, stormModDirectory)];
+
+            stormMod.Received(1).LoadStormFiles(token);
+            stormMod.Received(1).LoadStormGameStrings(StormLocale.DEDE, token);
+        }
+    }
+
+    [TestMethod]
+    public void LoadStormMods_StormModThrowsForTheCancel_LaterStormModsAreNotLoaded()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+
+        IStormMod heroesStormMod = _heroesSource.StormModsByDirectoryPath[Path.Combine(_modsDirectoryPath, "heroes.stormmod")];
+        IStormMod heroesDataStormMod = _heroesSource.StormModsByDirectoryPath[Path.Combine(_modsDirectoryPath, "heroesdata.stormmod")];
+
+        heroesStormMod.When(x => x.LoadStormFiles(token)).Do(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            token.ThrowIfCancellationRequested();
+        });
+
+        // act
+        Action act = () => _heroesSource.LoadStormMods(token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesDataStormMod.DidNotReceive().LoadStormFiles(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void LoadDepotCacheAndLoadStormMapMod_WithToken_PassItToTheDepotCacheAndEachMapStormMod()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+        AddVolskayaMap();
+
+        // act
+        _heroesSource.LoadDepotCache(token);
+        _heroesSource.LoadStormMapMod(MapTitle, token);
+
+        // assert
+        IStormMod dependencyStormMod = _heroesSource.StormModsByDirectoryPath[Path.Join(_modsDirectoryPath, _dependencyLocalFile)];
+
+        _depotCache.Received(1).LoadDepotCache(token);
+        dependencyStormMod.Received(1).LoadStormFiles(token);
+        _heroesSource.MapRootStormMod!.Received(1).LoadStormFiles(token);
+    }
+
+    [TestMethod]
     [DataRow(16)]
     [DataRow(64)]
     public void FileExists_MpqEntryInFileThatIsNotMpqArchive_ReturnsFalseAndClosesFile(int fileLength)

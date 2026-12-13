@@ -408,6 +408,45 @@ internal sealed class FileDepotCacheTests
         data.S2MAPropertiesByTitle.Should().ContainSingle();
     }
 
+    [TestMethod]
+    public void LoadDepotCache_AlreadyCanceled_ThrowsBeforeReadingAnyFile()
+    {
+        // arrange
+        AddTestFile(VolskayaS2MVFile);
+        AddTestFile(VolskayaS2MAFile);
+
+        FileDepotCache fileDepotCache = new(_fileSystem, _heroesSource);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => fileDepotCache.LoadDepotCache(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        AssertDataIsEmpty(fileDepotCache.Data);
+    }
+
+    [TestMethod]
+    public void LoadDepotCache_OnlyS2MAFilesAndAlreadyCanceled_ThrowsBeforeReadingThem()
+    {
+        // arrange
+        AddTestFile(VolskayaS2MAFile);
+
+        FileDepotCache fileDepotCache = new(_fileSystem, _heroesSource);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => fileDepotCache.LoadDepotCache(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        AssertDataIsEmpty(fileDepotCache.Data);
+    }
+
     private static void AssertDataIsEmpty(DepotCacheData data)
     {
         data.S2MVFilePaths.Should().BeEmpty();

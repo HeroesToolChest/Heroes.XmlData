@@ -7,14 +7,14 @@ internal sealed class CASCStormMod : StormModBase<ICASCHeroesSource>
     {
     }
 
-    public override void LoadStormFiles()
+    public override void LoadStormFiles(CancellationToken cancellationToken = default)
     {
         // for an online storage, the files read by the load are downloaded at the same time first, instead of one at a time as they are read
-        using (HeroesSource.CASCHeroesStorage.CASCHandlerWrapper.PrefetchFiles(GetFilesToPrefetch()))
-            base.LoadStormFiles();
+        using (HeroesSource.CASCHeroesStorage.CASCHandlerWrapper.PrefetchFiles(GetFilesToPrefetch(), cancellationToken))
+            base.LoadStormFiles(cancellationToken);
     }
 
-    protected override void LoadGameDataDirectory()
+    protected override void LoadGameDataDirectory(CancellationToken cancellationToken)
     {
         if (!TryGetCASCFolder(GameDataDirectoryPath, out CASCFolder? gameDataFolder))
             return;
@@ -25,7 +25,7 @@ internal sealed class CASCStormMod : StormModBase<ICASCHeroesSource>
             .Select(x => Path.Join(GameDataDirectoryPath, x))
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
 
-        LoadGameDataFiles(files);
+        LoadGameDataFiles(files, cancellationToken);
     }
 
     protected override void LoadStormLayoutDirectory()

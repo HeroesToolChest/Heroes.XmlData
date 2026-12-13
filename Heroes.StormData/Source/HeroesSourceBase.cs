@@ -44,7 +44,7 @@ internal abstract class HeroesSourceBase : IHeroesSource
 
     public IReadOnlyList<IStormMod> StormCustomMods => _stormCustomMods;
 
-    public void LoadStormMods()
+    public void LoadStormMods(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -52,7 +52,7 @@ internal abstract class HeroesSourceBase : IHeroesSource
             {
                 SourceContainer.AddModContainer(stormMod.ModContainer);
 
-                stormMod.LoadStormFiles();
+                stormMod.LoadStormFiles(cancellationToken);
             }
         }
         finally
@@ -62,26 +62,26 @@ internal abstract class HeroesSourceBase : IHeroesSource
         }
     }
 
-    public void LoadDepotCache()
+    public void LoadDepotCache(CancellationToken cancellationToken = default)
     {
         _depotCache ??= CreateDepotCache();
-        _depotCache.LoadDepotCache();
+        _depotCache.LoadDepotCache(cancellationToken);
     }
 
-    public void LoadGameStrings(StormLocale stormLocale)
+    public void LoadGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default)
     {
         SourceContainer.ClearGameStrings();
 
         try
         {
             foreach (IStormMod stormMod in _stormMods)
-                stormMod.LoadStormGameStrings(stormLocale);
+                stormMod.LoadStormGameStrings(stormLocale, cancellationToken);
 
             foreach (IStormMod stormMod in _stormMapMods)
-                stormMod.LoadStormGameStrings(stormLocale);
+                stormMod.LoadStormGameStrings(stormLocale, cancellationToken);
 
             foreach (IStormMod stormMod in _stormCustomMods)
-                stormMod.LoadStormGameStrings(stormLocale);
+                stormMod.LoadStormGameStrings(stormLocale, cancellationToken);
         }
         catch
         {
@@ -91,7 +91,7 @@ internal abstract class HeroesSourceBase : IHeroesSource
         }
     }
 
-    public bool LoadStormMapMod(string mapTitle)
+    public bool LoadStormMapMod(string mapTitle, CancellationToken cancellationToken = default)
     {
         if (!TryGetS2MAProperties(mapTitle, out S2MAProperties? s2maProperties))
             return false;
@@ -111,7 +111,7 @@ internal abstract class HeroesSourceBase : IHeroesSource
             {
                 SourceContainer.AddModContainer(stormMod.ModContainer);
 
-                stormMod.LoadStormFiles();
+                stormMod.LoadStormFiles(cancellationToken);
             }
         }
         finally

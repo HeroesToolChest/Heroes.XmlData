@@ -229,7 +229,7 @@ public sealed class FileMpqStormModTests
             FileMpqStormMod fileMpqStormMod = new(new FileSystem(), _heroesSource, archivePath, StormModType.Base);
 
             // act
-            Action act = fileMpqStormMod.LoadStormFiles;
+            Action act = () => fileMpqStormMod.LoadStormFiles();
 
             // assert
             act.Should().Throw<MpqHeroesToolException>();

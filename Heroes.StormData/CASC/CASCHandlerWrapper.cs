@@ -13,5 +13,5 @@ internal sealed class CASCHandlerWrapper : ICASCHandlerWrapper
 
     public Stream? OpenFile(string name) => _cascStorage.OpenFile(name);
 
-    public IDisposable? PrefetchFiles(IEnumerable<string> files) => _cascStorage.Prefetch(files);
+    public IDisposable? PrefetchFiles(IEnumerable<string> files, CancellationToken cancellationToken = default) => _cascStorage.Prefetch(files, cancellationToken);
 }

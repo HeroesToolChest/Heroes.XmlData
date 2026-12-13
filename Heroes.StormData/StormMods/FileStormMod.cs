@@ -10,7 +10,7 @@ internal sealed class FileStormMod : StormModBase<IFileHeroesSource>
         _fileSystem = fileSystem;
     }
 
-    protected override void LoadGameDataDirectory()
+    protected override void LoadGameDataDirectory(CancellationToken cancellationToken)
     {
         if (!_fileSystem.Directory.Exists(GameDataDirectoryPath))
             return;
@@ -20,7 +20,7 @@ internal sealed class FileStormMod : StormModBase<IFileHeroesSource>
             MatchCasing = MatchCasing.CaseInsensitive,
         }).OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
 
-        LoadGameDataFiles(files);
+        LoadGameDataFiles(files, cancellationToken);
     }
 
     protected override void LoadStormLayoutDirectory()

@@ -5,7 +5,7 @@ namespace Heroes.StormData;
 /// <summary>
 /// Loads the Heroes of the Storm data (the <c>stormmods</c>, a <c>mapmod</c>, and gamestrings) from extracted files (<see cref="LoadWithFile"/>)
 /// or from CASC storage (<see cref="LoadWithCASC"/>), and gives access to the source's files. Custom data can be loaded on top with
-/// <see cref="LoadCustomMod(ManualModLoader)"/>, including into a loader with no source (<see cref="LoadWithEmpty"/>).
+/// <see cref="LoadCustomMod(ManualModLoader, CancellationToken)"/>, including into a loader with no source (<see cref="LoadWithEmpty"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,6 +17,11 @@ namespace Heroes.StormData;
 /// must not be called at the same time as each other. The file methods (<see cref="FileExists(string?, string?)"/>, <see cref="GetFile(string, string?)"/>,
 /// <see cref="TryGetFile(string?, string?, out Stream?)"/>, and their overloads) only read from the source, so they can be called from more than one thread.
 /// The <see cref="StormCatalog"/> can also be read from more than one thread, but not while a load or unload method is running.
+/// </para>
+/// <para>
+/// The methods that may load from the source take an optional <see cref="CancellationToken"/>. It is checked between files, and for an online storage it also
+/// cancels the downloads in progress (a file that is not prefetched, such as a map's <c>.s2ma</c> archive, is still read to the end once it is started).
+/// A canceled method throws an <see cref="OperationCanceledException"/> and leaves the loader as it would after any other failure: see the remarks of each method.
 /// </para>
 /// <para>
 /// For a CASC source, the caller opens the storage with <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, owns it, and disposes of it.
@@ -174,7 +179,7 @@ public sealed class HeroesLoader
     }
 
     /// <summary>
-    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?)"/>.
+    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?, CancellationToken)"/>.
     /// </summary>
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
     /// <param name="httpClient">
@@ -207,7 +212,7 @@ public sealed class HeroesLoader
     }
 
     /// <summary>
-    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?)"/>.
+    /// Opens a CASC storage, locally or online, to pass to <see cref="LoadWithCASC(CASCStorage, HeroesLoaderOptions?, CancellationToken)"/>.
     /// The same as <see cref="OpenCASCStorage(CASCStorageConfig, HttpClient, IProgress{ProgressInfo}?)"/>, but the downloads are asynchronous.
     /// </summary>
     /// <param name="cascConfig">Where to open the storage from, from <see cref="GetCASCConfig(string)"/> or <see cref="GetOnlineCASCConfig(bool)"/>.</param>
@@ -321,9 +326,10 @@ public sealed class HeroesLoader
     /// The properties of the extracted file source. If <see langword="null"/>, they are read from the <c>hdp.info</c> file in <paramref name="rootDirectory"/>, if it exists.
     /// </param>
     /// <param name="options">
-    /// If not <see langword="null"/>, the data is loaded as described by <see cref="Load(HeroesLoaderOptions)"/>. Otherwise nothing is loaded yet.
+    /// If not <see langword="null"/>, the data is loaded as described by <see cref="Load(HeroesLoaderOptions, CancellationToken)"/>. Otherwise nothing is loaded yet.
     /// They are checked before <paramref name="rootDirectory"/> is used.
     /// </param>
+    /// <param name="cancellationToken">A token to cancel loading the data of <paramref name="options"/>.</param>
     /// <returns>A <see cref="HeroesLoader"/> instance.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="rootDirectory"/> is <see langword="null"/>, empty, or white space, or <see cref="HeroesLoaderOptions.MapTitle"/> is empty or white space.
@@ -332,11 +338,12 @@ public sealed class HeroesLoader
     /// <exception cref="DirectoryNotFoundException"><paramref name="rootDirectory"/> does not exist.</exception>
     /// <exception cref="KeyNotFoundException"><see cref="HeroesLoaderOptions.MapTitle"/> was not found.</exception>
     /// <exception cref="JsonException">The <c>hdp.info</c> file is not valid JSON.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <remarks>
     /// On Linux and macOS, all the files and directories in <paramref name="rootDirectory"/> must have lowercase names, because their paths are looked up in lowercase.
     /// The letter case of the <paramref name="rootDirectory"/> path itself is kept as given.
     /// </remarks>
-    public static HeroesLoader LoadWithFile(string rootDirectory, ModsInfoFile? modsInfoFile = null, HeroesLoaderOptions? options = null)
+    public static HeroesLoader LoadWithFile(string rootDirectory, ModsInfoFile? modsInfoFile = null, HeroesLoaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
 
@@ -352,7 +359,7 @@ public sealed class HeroesLoader
 
         modsInfoFile ??= GetModsInfoFile(rootDirectory);
 
-        return Create(new HeroesLoader(new FileHeroesSource(rootDirectory, new StormModFactory()), modsInfoFile), options);
+        return Create(new HeroesLoader(new FileHeroesSource(rootDirectory, new StormModFactory()), modsInfoFile), options, cancellationToken);
     }
 
     /// <summary>
@@ -363,14 +370,16 @@ public sealed class HeroesLoader
     /// The caller owns it: dispose of it when done with the returned <see cref="HeroesLoader"/>, not before.
     /// </param>
     /// <param name="options">
-    /// If not <see langword="null"/>, the data is loaded as described by <see cref="Load(HeroesLoaderOptions)"/>. Otherwise nothing is loaded yet.
+    /// If not <see langword="null"/>, the data is loaded as described by <see cref="Load(HeroesLoaderOptions, CancellationToken)"/>. Otherwise nothing is loaded yet.
     /// They are checked before anything is read from the storage, except whether <see cref="HeroesLoaderOptions.MapTitle"/> exists, which needs the storage.
     /// </param>
+    /// <param name="cancellationToken">A token to cancel loading the data of <paramref name="options"/>.</param>
     /// <returns>A <see cref="HeroesLoader"/> instance that reads from <paramref name="cascStorage"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="cascStorage"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="HeroesLoaderOptions.MapTitle"/> is empty or white space.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="HeroesLoaderOptions.GameStringsLocale"/> is not a defined <see cref="StormLocale"/> value.</exception>
     /// <exception cref="KeyNotFoundException"><see cref="HeroesLoaderOptions.MapTitle"/> was not found.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <remarks>
     /// The returned instance does not dispose <paramref name="cascStorage"/>, including when this throws.
     /// After <paramref name="cascStorage"/> is disposed, the methods that read from the storage throw an <see cref="ObjectDisposedException"/>.
@@ -379,7 +388,7 @@ public sealed class HeroesLoader
     /// HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascStorage);
     /// </code>
     /// </remarks>
-    public static HeroesLoader LoadWithCASC(CASCStorage cascStorage, HeroesLoaderOptions? options = null)
+    public static HeroesLoader LoadWithCASC(CASCStorage cascStorage, HeroesLoaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cascStorage);
 
@@ -389,12 +398,12 @@ public sealed class HeroesLoader
 
         CASCHeroesSource cascHeroesSource = new(SourceConstants.DefaultModsDirectory, new StormModFactory(), new CASCHeroesStorage(cascStorage));
 
-        return Create(new HeroesLoader(cascHeroesSource, cascStorage), options);
+        return Create(new HeroesLoader(cascHeroesSource, cascStorage), options, cancellationToken);
     }
 
     /// <summary>
     /// Gets an instance of the <see cref="HeroesLoader"/> class with no source: it has no <c>stormmods</c> and no maps,
-    /// so its data only comes from the custom mods loaded with <see cref="LoadCustomMod(ManualModLoader)"/>.
+    /// so its data only comes from the custom mods loaded with <see cref="LoadCustomMod(ManualModLoader, CancellationToken)"/>.
     /// <para>
     /// Its file methods (e.g. <see cref="GetFile(string, string?)"/>) read files on disk. A relative path is relative to the <see cref="RootDirectory"/>,
     /// and is used as it is (unlike a file source, it is not made lowercase).
@@ -402,7 +411,7 @@ public sealed class HeroesLoader
     /// </summary>
     /// <returns>A <see cref="HeroesLoader"/> instance, with the current directory as its <see cref="RootDirectory"/>.</returns>
     /// <remarks>
-    /// <see cref="LoadStormMods"/> and <see cref="LoadGameStrings(StormLocale)"/> work as they do for the other sources, they just have no <c>stormmods</c> to load from,
+    /// <see cref="LoadStormMods"/> and <see cref="LoadGameStrings(StormLocale, CancellationToken)"/> work as they do for the other sources, they just have no <c>stormmods</c> to load from,
     /// so the gamestrings only come from the custom mods.
     /// </remarks>
     public static HeroesLoader LoadWithEmpty()
@@ -419,16 +428,20 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="manualModLoader">The custom mod. Its data is copied, so adding to it afterwards does not change the loaded mod.</param>
+    /// <param name="cancellationToken">
+    /// A token to cancel loading the base <c>stormmods</c>, if they are not loaded yet. The custom mod's data is already in memory, so loading it is not canceled.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="manualModLoader"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled while the base <c>stormmods</c> were loading (see <see cref="LoadStormMods"/>).</exception>
     /// <remarks>
     /// If loading the mod throws, all the custom mods are unloaded (the custom layer can't remove only the data of one mod).
     /// </remarks>
-    public void LoadCustomMod(ManualModLoader manualModLoader)
+    public void LoadCustomMod(ManualModLoader manualModLoader, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(manualModLoader);
 
-        LoadStormMods();
+        LoadStormMods(cancellationToken);
 
         ManualStormMod manualStormMod = new(_heroesSource, manualModLoader);
 
@@ -466,7 +479,7 @@ public sealed class HeroesLoader
     /// <summary>
     /// <para>Loads the base <c>stormmods</c>, then the <c>mapmod</c> and gamestrings described by <paramref name="options"/>, in that order.</para>
     /// <para>
-    /// Compared to calling <see cref="LoadMapMod(string)"/> and <see cref="LoadGameStrings(StormLocale)"/> separately,
+    /// Compared to calling <see cref="LoadMapMod(string, CancellationToken)"/> and <see cref="LoadGameStrings(StormLocale, CancellationToken)"/> separately,
     /// the gamestrings are loaded at most once, even when both the map and the locale change.
     /// </para>
     /// <para>
@@ -474,51 +487,65 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="options">What should be loaded.</param>
+    /// <param name="cancellationToken">A token to cancel loading.</param>
     /// <remarks>
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but loading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
+    /// A cancel is a failure like any other: it leaves the loader as described here, and in <see cref="LoadStormMods"/> if the base <c>stormmods</c> were loading.
+    /// A token that is already canceled when this is called loads and unloads nothing.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="HeroesLoaderOptions.MapTitle"/> is empty or white space.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="HeroesLoaderOptions.GameStringsLocale"/> is not a defined <see cref="StormLocale"/> value.</exception>
     /// <exception cref="KeyNotFoundException"><see cref="HeroesLoaderOptions.MapTitle"/> was not found.</exception>
     /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
-    public void Load(HeroesLoaderOptions options)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public void Load(HeroesLoaderOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         ThrowIfOptionsNotValid(options);
 
         // checked first, so nothing is loaded for a map that can't be. It only needs the depot cache.
-        if (options.MapTitle is not null && !IsLoadedMapTitle(options.MapTitle) && !StormMapExists(options.MapTitle))
+        if (options.MapTitle is not null && !IsLoadedMapTitle(options.MapTitle) && !StormMapExists(options.MapTitle, cancellationToken))
             throw new KeyNotFoundException($"Could not find the map: {options.MapTitle}");
 
-        LoadStormMods();
+        LoadStormMods(cancellationToken);
 
         bool mapChanged = false;
 
-        if (options.MapTitle is not null && !TryLoadMapModCore(options.MapTitle, out mapChanged))
+        if (options.MapTitle is not null && !TryLoadMapModCore(options.MapTitle, out mapChanged, cancellationToken))
             throw new KeyNotFoundException($"Could not find the map: {options.MapTitle}");
 
         StormLocale? locale = options.GameStringsLocale ?? GameStringsLocale;
 
         if (locale is not null && (mapChanged || locale != GameStringsLocale))
-            LoadGameStringsCore(locale.Value);
+        {
+            // with the same map, the loaded gamestrings still match it, so a cancel here keeps them.
+            // A new map's are cleared even then: they no longer match the map, and the map was only loaded if the token was not canceled yet
+            if (!mapChanged)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            LoadGameStringsCore(locale.Value, cancellationToken);
+        }
     }
 
     /// <summary>
     /// Loads the base <c>stormmods</c>. Does nothing if they are already loaded.
     /// <para>
-    /// The depot cache (the map files) is not loaded. It is loaded the first time a map is needed, such as by <see cref="LoadMapMod(string)"/> or <see cref="GetMapTitles"/>.
+    /// The depot cache (the map files) is not loaded. It is loaded the first time a map is needed, such as by <see cref="LoadMapMod(string, CancellationToken)"/> or <see cref="GetMapTitles"/>.
     /// </para>
     /// </summary>
+    /// <param name="cancellationToken">A token to cancel loading.</param>
     /// <remarks>
     /// The base <c>stormmods</c> cannot be loaded again after a failed attempt (it would add their data a second time),
     /// so if this throws, this and the other methods that load the base <c>stormmods</c> throw an <see cref="InvalidOperationException"/> afterwards.
     /// Create a new <see cref="HeroesLoader"/> instead. The methods that only use the depot cache, such as <see cref="GetMapTitles"/>, still work.
+    /// A cancel after loading has started is a failed attempt too. A token that is already canceled when this is called loads nothing.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed.</exception>
-    public void LoadStormMods()
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public void LoadStormMods(CancellationToken cancellationToken = default)
     {
         if (IsStormModsLoaded)
             return;
@@ -526,9 +553,12 @@ public sealed class HeroesLoader
         if (_stormModsLoadFailed)
             throw new InvalidOperationException($"A previous attempt to load the base stormmods failed. Create a new {nameof(HeroesLoader)} instance.");
 
+        // nothing is loaded yet, so a cancel here can be tried again
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
-            _heroesSource.LoadStormMods();
+            _heroesSource.LoadStormMods(cancellationToken);
         }
         catch
         {
@@ -551,20 +581,24 @@ public sealed class HeroesLoader
     /// <para>A map's title. Can be found from <see cref="GetMapTitles"/>. Is case-insensitive.</para>
     /// <para>Only <c>enUS</c> map titles are accepted.</para>
     /// </param>
+    /// <param name="cancellationToken">A token to cancel loading.</param>
     /// <remarks>
     /// The title is looked up before the base <c>stormmods</c> are loaded, so a map that is not found does not load them.
     /// Asking for the loaded map does nothing, unless a custom mod loaded since has a map with the same title, which overrides it, so that map is loaded instead.
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but reloading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
+    /// A cancel is a failure like any other: it leaves the loader as described here, and in <see cref="LoadStormMods"/> if the base <c>stormmods</c> were loading.
+    /// A token that is already canceled when this is called loads and unloads nothing.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="mapTitle"/> is <see langword="null"/>, empty, or white space.</exception>
     /// <exception cref="KeyNotFoundException">The map was not found. The current <c>mapmod</c> stays loaded.</exception>
     /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
-    public void LoadMapMod(string mapTitle)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public void LoadMapMod(string mapTitle, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mapTitle);
 
-        if (!TryLoadMapMod(mapTitle))
+        if (!TryLoadMapMod(mapTitle, cancellationToken))
             throw new KeyNotFoundException($"Could not find the map: {mapTitle}");
     }
 
@@ -580,6 +614,7 @@ public sealed class HeroesLoader
     /// <para>A map's title. Can be found from <see cref="GetMapTitles"/>. Is case-insensitive.</para>
     /// <para>Only <c>enUS</c> map titles are accepted.</para>
     /// </param>
+    /// <param name="cancellationToken">A token to cancel loading.</param>
     /// <returns>
     /// <see langword="true"/> if the map is loaded; <see langword="false"/> if the map was not found, in which case the current <c>mapmod</c> stays loaded
     /// and the base <c>stormmods</c> are not loaded.
@@ -590,26 +625,29 @@ public sealed class HeroesLoader
     /// Asking for the loaded map does nothing, unless a custom mod loaded since has a map with the same title, which overrides it, so that map is loaded instead.
     /// If loading the map's files throws, no map is loaded afterwards (the previous one was already unloaded).
     /// If the map loads but reloading the gamestrings throws, the map stays loaded and no gamestrings are loaded (<see cref="GameStringsLocale"/> is <see langword="null"/>).
+    /// A cancel is a failure like any other: it leaves the loader as described here, and in <see cref="LoadStormMods"/> if the base <c>stormmods</c> were loading.
+    /// A token that is already canceled when this is called loads and unloads nothing.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The map was found, but a previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).
     /// </exception>
-    public bool TryLoadMapMod(string? mapTitle)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public bool TryLoadMapMod(string? mapTitle, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(mapTitle))
             return false;
 
         // checked first, so an unknown title does not load the base stormmods. It only needs the depot cache.
-        if (!IsLoadedMapTitle(mapTitle) && !StormMapExists(mapTitle))
+        if (!IsLoadedMapTitle(mapTitle) && !StormMapExists(mapTitle, cancellationToken))
             return false;
 
-        LoadStormMods();
+        LoadStormMods(cancellationToken);
 
-        if (!TryLoadMapModCore(mapTitle, out bool mapChanged))
+        if (!TryLoadMapModCore(mapTitle, out bool mapChanged, cancellationToken))
             return false;
 
         if (mapChanged && GameStringsLocale is StormLocale locale)
-            LoadGameStringsCore(locale);
+            LoadGameStringsCore(locale, cancellationToken);
 
         return true;
     }
@@ -642,41 +680,50 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="locale">The locale of the gamestrings to load.</param>
+    /// <param name="cancellationToken">A token to cancel loading.</param>
     /// <remarks>
     /// A <c>stormmod</c> that does not have a <c>gamestrings.txt</c> file for the locale is skipped.
-    /// If this throws while loading, all the gamestrings are removed and <see cref="GameStringsLocale"/> is <see langword="null"/>, so it can be called again.
+    /// If this throws while loading, a cancel included, all the gamestrings are removed and <see cref="GameStringsLocale"/> is <see langword="null"/>, so it can be called again.
+    /// A token that is already canceled when this is called removes nothing.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="locale"/> is not a defined <see cref="StormLocale"/> value.</exception>
     /// <exception cref="InvalidOperationException">A previous attempt to load the base <c>stormmods</c> failed (see <see cref="LoadStormMods"/>).</exception>
-    public void LoadGameStrings(StormLocale locale = StormLocale.ENUS)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public void LoadGameStrings(StormLocale locale = StormLocale.ENUS, CancellationToken cancellationToken = default)
     {
         ThrowIfLocaleNotDefined(locale, nameof(locale));
 
-        LoadStormMods();
+        LoadStormMods(cancellationToken);
 
         if (GameStringsLocale == locale)
             return;
 
-        LoadGameStringsCore(locale);
+        // nothing is cleared yet, so a cancel here keeps the loaded gamestrings
+        cancellationToken.ThrowIfCancellationRequested();
+
+        LoadGameStringsCore(locale, cancellationToken);
     }
 
     /// <summary>
-    /// Gets the map titles (<c>enUS</c>) to be used for <see cref="LoadMapMod(string)"/>, <see cref="TryLoadMapMod(string?)"/>, and <see cref="GetStormMap(string)"/>.
+    /// Gets the map titles (<c>enUS</c>) to be used for <see cref="LoadMapMod(string, CancellationToken)"/>, <see cref="TryLoadMapMod(string?, CancellationToken)"/>, and <see cref="GetStormMap(string, CancellationToken)"/>.
     /// <para>
     /// Loads the depot cache (the map files) if it is not already loaded. The base <c>stormmods</c> are not loaded.
     /// </para>
     /// </summary>
+    /// <param name="cancellationToken">A token to cancel loading the depot cache. It is not used once the depot cache is loaded.</param>
     /// <returns>
     /// A new list of the map titles, sorted by <see cref="StringComparer.OrdinalIgnoreCase"/>, so the order is the same on every platform.
-    /// To check for a single title, use <see cref="StormMapExists(string?)"/>, which is case-insensitive.
+    /// To check for a single title, use <see cref="StormMapExists"/>, which is case-insensitive.
     /// </returns>
     /// <remarks>
     /// If more than one map has the same title, only one of them is listed, the one with the first <c>.s2ma</c> file path (ordinal, case-insensitive).
     /// Maps with an empty title are not listed.
+    /// If loading the depot cache throws, a cancel included, it is loaded again the next time a map is needed.
     /// </remarks>
-    public IReadOnlyList<string> GetMapTitles()
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled while the depot cache was loading.</exception>
+    public IReadOnlyList<string> GetMapTitles(CancellationToken cancellationToken = default)
     {
-        EnsureDepotCacheLoaded();
+        EnsureDepotCacheLoaded(cancellationToken);
 
         return _heroesSource.GetMapTitles();
     }
@@ -688,11 +735,13 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="mapTitle">A map's title (<c>enUS</c>). Can be found from <see cref="GetMapTitles"/>. Is case-insensitive.</param>
+    /// <param name="cancellationToken">A token to cancel loading the depot cache. It is not used once the depot cache is loaded.</param>
     /// <returns>
     /// <see langword="true"/> if the map exists; otherwise <see langword="false"/>.
     /// Returns <see langword="false"/> if <paramref name="mapTitle"/> is <see langword="null"/>, empty, or white space.
     /// </returns>
-    public bool StormMapExists(string? mapTitle) => TryGetMapProperties(mapTitle, out _, out _);
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled while the depot cache was loading.</exception>
+    public bool StormMapExists(string? mapTitle, CancellationToken cancellationToken = default) => TryGetMapProperties(mapTitle, out _, out _, cancellationToken);
 
     /// <summary>
     /// Gets a map's data from the <c>.s2ma</c> and <c>.s2mv</c> files. Does not contain data from the XML or gamestring files.
@@ -701,14 +750,16 @@ public sealed class HeroesLoader
     /// </para>
     /// </summary>
     /// <param name="mapTitle">A map's title (<c>enUS</c>). Can be found from <see cref="GetMapTitles"/>. Is case-insensitive.</param>
+    /// <param name="cancellationToken">A token to cancel loading the depot cache. It is not used once the depot cache is loaded.</param>
     /// <returns>Map data for the specified map.</returns>
     /// <exception cref="ArgumentException"><paramref name="mapTitle"/> is <see langword="null"/>, empty, or white space.</exception>
     /// <exception cref="KeyNotFoundException">The map was not found.</exception>
-    public StormMap GetStormMap(string mapTitle)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled while the depot cache was loading.</exception>
+    public StormMap GetStormMap(string mapTitle, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mapTitle);
 
-        if (TryGetStormMap(mapTitle, out StormMap? stormMap))
+        if (TryGetStormMap(mapTitle, out StormMap? stormMap, cancellationToken))
             return stormMap;
 
         throw new KeyNotFoundException($"Could not find the map: {mapTitle}");
@@ -722,13 +773,15 @@ public sealed class HeroesLoader
     /// </summary>
     /// <param name="mapTitle">A map's title (<c>enUS</c>). Can be found from <see cref="GetMapTitles"/>. Is case-insensitive.</param>
     /// <param name="stormMap">When this method returns, contains the map data, if the map was found; otherwise, <see langword="null"/>.</param>
+    /// <param name="cancellationToken">A token to cancel loading the depot cache. It is not used once the depot cache is loaded.</param>
     /// <returns>
     /// <see langword="true"/> if the map was found; otherwise <see langword="false"/>.
     /// Returns <see langword="false"/> if <paramref name="mapTitle"/> is <see langword="null"/>, empty, or white space.
     /// </returns>
-    public bool TryGetStormMap(string? mapTitle, [NotNullWhen(true)] out StormMap? stormMap)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled while the depot cache was loading.</exception>
+    public bool TryGetStormMap(string? mapTitle, [NotNullWhen(true)] out StormMap? stormMap, CancellationToken cancellationToken = default)
     {
-        if (!TryGetMapProperties(mapTitle, out S2MAProperties? s2maProperties, out S2MVProperties? s2mvProperties))
+        if (!TryGetMapProperties(mapTitle, out S2MAProperties? s2maProperties, out S2MVProperties? s2mvProperties, cancellationToken))
         {
             stormMap = null;
             return false;
@@ -939,10 +992,10 @@ public sealed class HeroesLoader
         return JsonSerializer.Deserialize<ModsInfoFile>(fileStream, _modsInfoFileJsonSerializerOptions);
     }
 
-    private static HeroesLoader Create(HeroesLoader heroesLoader, HeroesLoaderOptions? options)
+    private static HeroesLoader Create(HeroesLoader heroesLoader, HeroesLoaderOptions? options, CancellationToken cancellationToken = default)
     {
         if (options is not null)
-            heroesLoader.Load(options);
+            heroesLoader.Load(options, cancellationToken);
 
         return heroesLoader;
     }
@@ -990,7 +1043,7 @@ public sealed class HeroesLoader
         }
     }
 
-    private bool TryLoadMapModCore(string mapTitle, out bool mapChanged)
+    private bool TryLoadMapModCore(string mapTitle, out bool mapChanged, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mapTitle);
 
@@ -1000,15 +1053,18 @@ public sealed class HeroesLoader
             return true;
 
         // loads the depot cache if needed, and finds the map the same way as the other map methods
-        if (!TryGetMapProperties(mapTitle, out S2MAProperties? s2maProperties, out S2MVProperties? s2mvProperties))
+        if (!TryGetMapProperties(mapTitle, out S2MAProperties? s2maProperties, out S2MVProperties? s2mvProperties, cancellationToken))
             return false;
 
         // use the map's own title, so LoadedMapTitle does not depend on the casing that was passed in
         string headerTitle = s2mvProperties.HeaderTitle;
 
+        // the current map is not unloaded yet, so a cancel here keeps it
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
-            if (!_heroesSource.LoadStormMapMod(headerTitle))
+            if (!_heroesSource.LoadStormMapMod(headerTitle, cancellationToken))
                 return false;
         }
         catch
@@ -1039,16 +1095,20 @@ public sealed class HeroesLoader
         return !_heroesSource.TryGetS2MAProperties(mapTitle, out S2MAProperties? s2maProperties) || ReferenceEquals(s2maProperties, _loadedS2MAProperties);
     }
 
-    private void EnsureDepotCacheLoaded()
+    private void EnsureDepotCacheLoaded(CancellationToken cancellationToken)
     {
         if (_isDepotCacheLoaded)
             return;
 
-        _heroesSource.LoadDepotCache();
+        _heroesSource.LoadDepotCache(cancellationToken);
         _isDepotCacheLoaded = true;
     }
 
-    private bool TryGetMapProperties(string? mapTitle, [NotNullWhen(true)] out S2MAProperties? s2maProperties, [NotNullWhen(true)] out S2MVProperties? s2mvProperties)
+    private bool TryGetMapProperties(
+        string? mapTitle,
+        [NotNullWhen(true)] out S2MAProperties? s2maProperties,
+        [NotNullWhen(true)] out S2MVProperties? s2mvProperties,
+        CancellationToken cancellationToken)
     {
         s2maProperties = null;
         s2mvProperties = null;
@@ -1056,7 +1116,7 @@ public sealed class HeroesLoader
         if (string.IsNullOrWhiteSpace(mapTitle))
             return false;
 
-        EnsureDepotCacheLoaded();
+        EnsureDepotCacheLoaded(cancellationToken);
 
         // a map is only found by its title when it has s2mv properties, the check is kept so all the map methods agree
         if (!_heroesSource.TryGetS2MAProperties(mapTitle, out s2maProperties) || s2maProperties.S2MVProperties is null)
@@ -1069,12 +1129,12 @@ public sealed class HeroesLoader
         return true;
     }
 
-    private void LoadGameStringsCore(StormLocale locale)
+    private void LoadGameStringsCore(StormLocale locale, CancellationToken cancellationToken)
     {
         // cleared first, so a failed load is not seen as loaded, it is safe to call again as it clears all gamestrings before loading
         StormCatalog.GameStringsLocale = null;
 
-        _heroesSource.LoadGameStrings(locale);
+        _heroesSource.LoadGameStrings(locale, cancellationToken);
         StormCatalog.GameStringsLocale = locale;
     }
 }

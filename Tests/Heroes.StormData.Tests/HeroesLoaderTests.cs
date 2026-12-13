@@ -844,6 +844,276 @@ public sealed class HeroesLoaderTests
     }
 
     [TestMethod]
+    public void Load_WithToken_PassesItToEveryLoadOfTheSource()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+        _heroesSource.LoadStormMapMod(MapTitle, token).Returns(true);
+
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        // act
+        heroesLoader.Load(new HeroesLoaderOptions() { MapTitle = MapTitle, GameStringsLocale = StormLocale.DEDE }, token);
+
+        // assert
+        heroesLoader.LoadedMapTitle.Should().Be(MapTitle);
+        heroesLoader.GameStringsLocale.Should().Be(StormLocale.DEDE);
+        _heroesSource.Received(1).LoadDepotCache(token);
+        _heroesSource.Received(1).LoadStormMods(token);
+        _heroesSource.Received(1).LoadStormMapMod(MapTitle, token);
+        _heroesSource.Received(1).LoadGameStrings(StormLocale.DEDE, token);
+    }
+
+    [TestMethod]
+    public void TryLoadMapMod_WithTokenAndGameStringsLoaded_PassesItToTheMapAndTheGameStrings()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+        _heroesSource.LoadStormMapMod(MapTitle, token).Returns(true);
+
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+        heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        // act
+        bool result = heroesLoader.TryLoadMapMod(MapTitle, token);
+
+        // assert
+        result.Should().BeTrue();
+        _heroesSource.Received(1).LoadDepotCache(token);
+        _heroesSource.Received(1).LoadStormMapMod(MapTitle, token);
+        _heroesSource.Received(1).LoadGameStrings(StormLocale.ENUS, token);
+    }
+
+    [TestMethod]
+    public void LoadStormMods_AlreadyCanceled_ThrowsWithoutLoadingAndCanStillBeLoaded()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        heroesLoader.Invoking(x => x.LoadStormMods(cancellationTokenSource.Token)).Should().Throw<OperationCanceledException>();
+
+        // act
+        heroesLoader.LoadStormMods();
+
+        // assert
+        heroesLoader.IsStormModsLoaded.Should().BeTrue();
+        _heroesSource.Received(1).LoadStormMods(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void LoadStormMods_CanceledWhileLoading_LaterLoadsThrowInvalidOperationException()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        _heroesSource.When(x => x.LoadStormMods(cancellationTokenSource.Token)).Do(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+        });
+
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        heroesLoader.Invoking(x => x.LoadStormMods(cancellationTokenSource.Token)).Should().Throw<OperationCanceledException>();
+
+        // act
+        Action act = () => heroesLoader.LoadStormMods();
+
+        // assert
+        // the base stormmods were partly loaded, so they can't be loaded again
+        act.Should().Throw<InvalidOperationException>();
+        heroesLoader.IsStormModsLoaded.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void LoadCustomMod_WithToken_PassesItToTheBaseStormModsLoad()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        // act
+        heroesLoader.LoadCustomMod(new ManualModLoader("custom"), cancellationTokenSource.Token);
+
+        // assert
+        _heroesSource.Received(1).LoadStormMods(cancellationTokenSource.Token);
+    }
+
+    [TestMethod]
+    public void GetMapTitles_WithToken_PassesItToTheDepotCacheLoad()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        // act
+        heroesLoader.GetMapTitles(cancellationTokenSource.Token);
+
+        // assert
+        _heroesSource.Received(1).LoadDepotCache(cancellationTokenSource.Token);
+        _heroesSource.DidNotReceive().LoadStormMods(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void GetMapTitles_CanceledWhileDepotCacheLoads_LoadsItAgainNextTime()
+    {
+        // arrange
+        using CancellationTokenSource cancellationTokenSource = new();
+        _heroesSource.When(x => x.LoadDepotCache(cancellationTokenSource.Token)).Do(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+        });
+        _heroesSource.GetMapTitles().Returns([MapTitle]);
+
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+
+        heroesLoader.Invoking(x => x.GetMapTitles(cancellationTokenSource.Token)).Should().Throw<OperationCanceledException>();
+
+        // act
+        IReadOnlyList<string> result = heroesLoader.GetMapTitles();
+
+        // assert
+        result.Should().Equal(MapTitle);
+        _heroesSource.Received(2).LoadDepotCache(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void LoadMapMod_CanceledWhileMapLoads_UnloadsMapAndClearsLoadedMapTitle()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+        heroesLoader.LoadMapMod(MapTitle);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        _heroesSource.LoadStormMapMod(OtherMapTitle, cancellationTokenSource.Token).Returns(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+            return true;
+        });
+
+        // act
+        Action act = () => heroesLoader.LoadMapMod(OtherMapTitle, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.LoadedMapTitle.Should().BeNull();
+        _heroesSource.Received(1).UnloadStormMapMod();
+    }
+
+    [TestMethod]
+    public void LoadGameStrings_CanceledWhileLoading_GameStringsLocaleIsNull()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+        heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        _heroesSource.When(x => x.LoadGameStrings(StormLocale.DEDE, cancellationTokenSource.Token)).Do(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+        });
+
+        // act
+        Action act = () => heroesLoader.LoadGameStrings(StormLocale.DEDE, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.GameStringsLocale.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void TryLoadMapMod_AlreadyCanceledWithMapLoaded_KeepsTheLoadedMap()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+        heroesLoader.LoadMapMod(MapTitle);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => heroesLoader.TryLoadMapMod(OtherMapTitle, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.LoadedMapTitle.Should().Be(MapTitle);
+        _heroesSource.DidNotReceive().LoadStormMapMod(OtherMapTitle, Arg.Any<CancellationToken>());
+        _heroesSource.DidNotReceive().UnloadStormMapMod();
+    }
+
+    [TestMethod]
+    public void LoadGameStrings_AlreadyCanceledWithGameStringsLoaded_KeepsTheLoadedGameStrings()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource);
+        heroesLoader.LoadGameStrings(StormLocale.ENUS);
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => heroesLoader.LoadGameStrings(StormLocale.DEDE, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.GameStringsLocale.Should().Be(StormLocale.ENUS);
+        _heroesSource.DidNotReceive().LoadGameStrings(StormLocale.DEDE, Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void Load_AlreadyCanceledWithSameMapAndNewLocale_KeepsTheLoadedGameStrings()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource, new HeroesLoaderOptions() { MapTitle = MapTitle, GameStringsLocale = StormLocale.ENUS });
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => heroesLoader.Load(new HeroesLoaderOptions() { MapTitle = MapTitle, GameStringsLocale = StormLocale.DEDE }, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.LoadedMapTitle.Should().Be(MapTitle);
+        heroesLoader.GameStringsLocale.Should().Be(StormLocale.ENUS);
+        _heroesSource.DidNotReceive().LoadGameStrings(StormLocale.DEDE, Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public void Load_CanceledAfterTheNewMapLoaded_MapStaysLoadedAndGameStringsAreCleared()
+    {
+        // arrange
+        HeroesLoader heroesLoader = HeroesLoader.LoadWithInternal(_heroesSource, new HeroesLoaderOptions() { MapTitle = MapTitle, GameStringsLocale = StormLocale.ENUS });
+
+        using CancellationTokenSource cancellationTokenSource = new();
+        CancellationToken token = cancellationTokenSource.Token;
+
+        // the cancel comes once the new map has loaded, and the gamestrings throw for it as a stormmod would
+        _heroesSource.LoadStormMapMod(OtherMapTitle, token).Returns(_ =>
+        {
+            cancellationTokenSource.Cancel();
+            return true;
+        });
+        _heroesSource.When(x => x.LoadGameStrings(Arg.Any<StormLocale>(), token)).Do(_ => token.ThrowIfCancellationRequested());
+
+        // act
+        Action act = () => heroesLoader.Load(new HeroesLoaderOptions() { MapTitle = OtherMapTitle }, token);
+
+        // assert
+        // the loaded gamestrings were of the previous map, so they are not kept
+        act.Should().Throw<OperationCanceledException>();
+        heroesLoader.LoadedMapTitle.Should().Be(OtherMapTitle);
+        heroesLoader.GameStringsLocale.Should().BeNull();
+    }
+
+    [TestMethod]
     public void LoadWithInternal_NoOptions_LoadsNothing()
     {
         // act

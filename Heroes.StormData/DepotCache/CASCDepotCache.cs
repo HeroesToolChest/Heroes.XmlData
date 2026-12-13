@@ -12,7 +12,7 @@ internal sealed class CASCDepotCache : DepotCacheBase<ICASCHeroesSource>
     {
     }
 
-    protected override void FindMapRootData()
+    protected override void FindMapRootData(CancellationToken cancellationToken)
     {
         if (!HeroesSource.CASCHeroesStorage.CASCFolderRoot.TryGetLastDirectory(DepotCacheDirectoryPath, out CASCFolder? depotCacheFolder))
             return;
@@ -21,12 +21,14 @@ internal sealed class CASCDepotCache : DepotCacheBase<ICASCHeroesSource>
         ICASCHandlerWrapper cascHandlerWrapper = HeroesSource.CASCHeroesStorage.CASCHandlerWrapper;
 
         // find the s2mv files first; for an online storage, each group is downloaded at the same time before it is read
-        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MVFile(file.FullName)).Select(file => file.FullName)))
+        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MVFile(file.FullName)).Select(file => file.FullName), cancellationToken))
         {
             foreach (CASCFile file in depotCacheFiles)
             {
                 if (!IsS2MVFile(file.FullName))
                     continue;
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 using Stream s2mvFile = OpenFile(file.FullName);
 
@@ -35,12 +37,14 @@ internal sealed class CASCDepotCache : DepotCacheBase<ICASCHeroesSource>
         }
 
         // then the s2ma files, which are the map stormmod files
-        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MAFile(file.FullName)).Select(file => file.FullName)))
+        using (cascHandlerWrapper.PrefetchFiles(depotCacheFiles.Where(file => IsS2MAFile(file.FullName)).Select(file => file.FullName), cancellationToken))
         {
             foreach (CASCFile file in depotCacheFiles)
             {
                 if (!IsS2MAFile(file.FullName))
                     continue;
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 using Stream s2maFile = OpenFile(file.FullName);
 

@@ -69,7 +69,7 @@ public sealed class CASCStormModTests
         CASCStormMod cascStormMod = CreateCASCStormMod();
 
         // act
-        Action act = cascStormMod.LoadStormFiles;
+        Action act = () => cascStormMod.LoadStormFiles();
 
         // assert
         act.Should().NotThrow();
@@ -248,6 +248,92 @@ public sealed class CASCStormModTests
 
         // assert
         _cascHandlerWrapper.Events.Should().Equal("prefetch", "open", "release");
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_WithToken_PassesTokenToThePrefetch()
+    {
+        // arrange
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "AurielData.xml"), "$AurielConst");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        using CancellationTokenSource cancellationTokenSource = new();
+
+        // act
+        cascStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        _cascHandlerWrapper.PrefetchTokens.Should().Equal(cancellationTokenSource.Token);
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_CanceledDuringThePrefetch_ThrowsBeforeOpeningAnyFileAndReleasesThePrefetch()
+    {
+        // arrange
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "AurielData.xml"), "$AurielConst");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        using CancellationTokenSource cancellationTokenSource = new();
+        _cascHandlerWrapper.OnPrefetch = cancellationTokenSource.Cancel;
+
+        // act
+        Action act = () => cascStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        _cascHandlerWrapper.Events.Should().Equal("prefetch", "release");
+        GetDataStorage(StormModType.Base).ElementCache.StormXmlConstElementById.Dictionary.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_CanceledWhileLoadingGameDataFiles_StopsBeforeTheNextFile()
+    {
+        // arrange
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "AbilData.xml"), "$AbilConst");
+        AddConstXmlFile(Path.Combine(_baseStormDataPath, "GameData", "UnitData.xml"), "$UnitConst");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        using CancellationTokenSource cancellationTokenSource = new();
+        _cascHandlerWrapper.OnOpen = path =>
+        {
+            if (path.EndsWith("AbilData.xml", StringComparison.OrdinalIgnoreCase))
+                cancellationTokenSource.Cancel();
+        };
+
+        // act
+        Action act = () => cascStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        GetDataStorage(StormModType.Base).ElementCache.StormXmlConstElementById.Dictionary.Keys.Should().Equal("$AbilConst");
+        _cascHandlerWrapper.OpenedFiles.Should().NotContain(x => x.EndsWith("UnitData.xml", StringComparison.OrdinalIgnoreCase));
+        _cascHandlerWrapper.Events.Should().EndWith("release");
+    }
+
+    [TestMethod]
+    public void LoadStormFiles_HasIncludedStormMods_PassesTokenToThem()
+    {
+        // arrange
+        IStormMod coreStormMod = CreateIncludedStormMod();
+
+        _stormModFactory.CreateCASCStormMod(_heroesSource, Path.Combine(ModsDirectory, "core.stormmod"), StormModType.Base).Returns(coreStormMod);
+
+        AddCASCFile(
+            Path.Combine(_baseStormDataPath, "Includes.xml"),
+            """
+            <Includes>
+              <Path value="Mods/Core.StormMod" />
+            </Includes>
+            """);
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        using CancellationTokenSource cancellationTokenSource = new();
+
+        // act
+        cascStormMod.LoadStormFiles(cancellationTokenSource.Token);
+
+        // assert
+        coreStormMod.Received(1).LoadStormFiles(cancellationTokenSource.Token);
     }
 
     [TestMethod]
@@ -749,6 +835,51 @@ public sealed class CASCStormModTests
     }
 
     [TestMethod]
+    public void LoadStormGameStrings_HasIncludedStormMods_PassesTokenToThem()
+    {
+        // arrange
+        IStormMod coreStormMod = CreateIncludedStormMod();
+
+        _stormModFactory.CreateCASCStormMod(_heroesSource, Path.Combine(ModsDirectory, "core.stormmod"), StormModType.Base).Returns(coreStormMod);
+
+        AddCASCFile(
+            Path.Combine(_baseStormDataPath, "Includes.xml"),
+            """
+            <Includes>
+              <Path value="Mods/Core.StormMod" />
+            </Includes>
+            """);
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        cascStormMod.LoadStormFiles();
+        using CancellationTokenSource cancellationTokenSource = new();
+
+        // act
+        cascStormMod.LoadStormGameStrings(StormLocale.KOKR, cancellationTokenSource.Token);
+
+        // assert
+        coreStormMod.Received(1).LoadStormGameStrings(StormLocale.KOKR, cancellationTokenSource.Token);
+    }
+
+    [TestMethod]
+    public void LoadStormGameStrings_AlreadyCanceled_ThrowsWithoutReadingTheGameStringFile()
+    {
+        // arrange
+        AddCASCFile(Path.Combine(_stormModDirectoryPath, "enus.stormdata", "LocalizedData", "GameStrings.txt"), "Unit/Name/Abathur=Abathur");
+
+        CASCStormMod cascStormMod = CreateCASCStormMod();
+        using CancellationTokenSource cancellationTokenSource = new();
+        cancellationTokenSource.Cancel();
+
+        // act
+        Action act = () => cascStormMod.LoadStormGameStrings(StormLocale.ENUS, cancellationTokenSource.Token);
+
+        // assert
+        act.Should().Throw<OperationCanceledException>();
+        _cascHandlerWrapper.OpenedFiles.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void GetMapDependencies_NoDocumentInfoFile_ReturnsEmptyAndDoesNotThrow()
     {
         // arrange
@@ -880,6 +1011,15 @@ public sealed class CASCStormModTests
         // "prefetch", "open", and "release" in the order they happened
         public List<string> Events { get; } = [];
 
+        // the token of each prefetch, in order
+        public List<CancellationToken> PrefetchTokens { get; } = [];
+
+        // run when a prefetch is made, after its files are recorded
+        public Action? OnPrefetch { get; set; }
+
+        // run when a file is opened, with its path
+        public Action<string>? OnOpen { get; set; }
+
         public static string Normalize(string path) => path.Replace('/', '\\');
 
         public void AddFile(string path, string content) => _filesByPath[Normalize(path)] = Encoding.UTF8.GetBytes(content);
@@ -894,15 +1034,20 @@ public sealed class CASCStormModTests
             OpenedFiles.Add(name);
             Events.Add("open");
 
+            OnOpen?.Invoke(name);
+
             return new MemoryStream(data);
         }
 
-        public IDisposable? PrefetchFiles(IEnumerable<string> files)
+        public IDisposable? PrefetchFiles(IEnumerable<string> files, CancellationToken cancellationToken = default)
         {
             foreach (string file in files)
                 PrefetchedFiles.Add(Normalize(file));
 
             Events.Add("prefetch");
+            PrefetchTokens.Add(cancellationToken);
+
+            OnPrefetch?.Invoke();
 
             return new ReleaseScope(Events);
         }

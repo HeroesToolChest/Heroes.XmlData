@@ -16,7 +16,7 @@ namespace Heroes.StormData;
 /// </para>
 /// <para>
 /// An element that has nothing to merge (defined in only one layer, with no <c>parent</c> and no default element) is returned as the stored instance. If it is a custom mod's element,
-/// a later <see cref="HeroesLoader.LoadCustomMod(ManualModLoader)"/> that also defines it merges into that instance, so it changes. Get the element again after a load.
+/// a later <see cref="HeroesLoader.LoadCustomMod(ManualModLoader, CancellationToken)"/> that also defines it merges into that instance, so it changes. Get the element again after a load.
 /// </para>
 /// </remarks>
 public sealed class StormCatalog

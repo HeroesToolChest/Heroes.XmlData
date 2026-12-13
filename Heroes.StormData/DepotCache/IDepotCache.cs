@@ -10,5 +10,7 @@ internal interface IDepotCache
     /// <summary>
     /// Finds and loads the <c>.s2mv</c> and <c>.s2ma</c> files in the <c>depotcache</c> directory.
     /// </summary>
-    void LoadDepotCache();
+    /// <param name="cancellationToken">A token to cancel loading. It is checked between files, and it also cancels the downloads of an online storage.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. The maps found before the cancel stay in <see cref="Data"/>.</exception>
+    void LoadDepotCache(CancellationToken cancellationToken = default);
 }

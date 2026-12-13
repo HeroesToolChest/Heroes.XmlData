@@ -28,28 +28,38 @@ internal interface IHeroesSource
     /// Adds the containers of the base <c>stormmods</c> (<c>core</c>, <c>heroes</c>, and <c>heroesdata</c>) and loads their files, in that order,
     /// along with the <c>stormmods</c> they include. It must only be called once, because the data would be added a second time.
     /// </summary>
-    void LoadStormMods();
+    /// <param name="cancellationToken">A token to cancel loading. It is checked between files, and it also cancels the downloads of an online storage.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. The data read before the cancel stays loaded.</exception>
+    void LoadStormMods(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Loads the map files (<c>.s2ma</c> and <c>.s2mv</c>) from the depot cache, replacing any that were loaded before.
     /// It must be called before the map methods (<see cref="GetMapTitles"/>, <see cref="TryGetS2MAProperties"/>, and <see cref="LoadStormMapMod"/>) find any map.
     /// </summary>
-    void LoadDepotCache();
+    /// <param name="cancellationToken">A token to cancel loading. It is checked between files, and it also cancels the downloads of an online storage.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled. The maps found before the cancel are kept.</exception>
+    void LoadDepotCache(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Removes all the loaded gamestrings, then loads the gamestrings of a locale from the base, map, and custom <c>stormmods</c>.
-    /// If loading throws, all the gamestrings are removed again, so none from part of the locale are left.
+    /// If loading throws, a cancel included, all the gamestrings are removed again, so none from part of the locale are left.
     /// </summary>
     /// <param name="stormLocale">The locale of the gamestrings to load.</param>
-    void LoadGameStrings(StormLocale stormLocale);
+    /// <param name="cancellationToken">A token to cancel loading, checked before each <c>stormmod's</c> file.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    void LoadGameStrings(StormLocale stormLocale, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Unloads the current map <c>stormmods</c>, then loads the map <c>stormmods</c> of the given map title.
     /// The depot cache must be loaded first.
     /// </summary>
     /// <param name="mapTitle">The map's title (<c>enUS</c>). Is not case-sensitive.</param>
+    /// <param name="cancellationToken">A token to cancel loading. It is checked between files, and it also cancels the downloads of an online storage.</param>
     /// <returns><see langword="true"/> if the map was found and loaded; otherwise <see langword="false"/> and the current map <c>stormmods</c> are left loaded.</returns>
-    bool LoadStormMapMod(string mapTitle);
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled. The previous map <c>stormmods</c> were already unloaded, and the data of the new ones read before the cancel stays loaded.
+    /// </exception>
+    bool LoadStormMapMod(string mapTitle, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Unloads the map <c>stormmods</c> and all their data.

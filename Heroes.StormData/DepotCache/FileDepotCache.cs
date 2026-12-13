@@ -12,7 +12,7 @@ internal sealed class FileDepotCache : DepotCacheBase<IFileHeroesSource>
     {
     }
 
-    protected override void FindMapRootData()
+    protected override void FindMapRootData(CancellationToken cancellationToken)
     {
         if (!FileSystem.Directory.Exists(DepotCacheDirectoryPath))
             return;
@@ -24,6 +24,8 @@ internal sealed class FileDepotCache : DepotCacheBase<IFileHeroesSource>
         // find the s2mv files first
         foreach (string s2mvFilePath in s2mvFilePaths)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             using FileSystemStream fileStream = FileSystem.File.OpenRead(s2mvFilePath);
 
             AddS2MVFile(fileStream, s2mvFilePath);
@@ -32,6 +34,8 @@ internal sealed class FileDepotCache : DepotCacheBase<IFileHeroesSource>
         // then the s2ma files, which are the map stormmod files
         foreach (string s2maFilePath in s2maFilePaths)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             using FileSystemStream fileStream = FileSystem.File.OpenRead(s2maFilePath);
 
             AddS2maFile(fileStream, s2maFilePath);
