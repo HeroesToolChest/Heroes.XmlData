@@ -1,6 +1,7 @@
 using TACTLib.Client;
 using TACTLib.Config;
 using TACTLib.Core;
+using TACTLib.Core.Key;
 using TACTLib.Core.Product.MNDX;
 using TACTLib.Protocol;
 using TACTLib.Protocol.NGDP;
@@ -196,6 +197,37 @@ public sealed class CASCStorage : IDisposable
         return TryGetFileSize(_entriesByPath, _clientHandler.EncodingHandler, path, out size);
     }
 
+    /// <summary>
+    /// Opens a file without blocking a thread while it is downloaded. The path is case-insensitive, and either '/' or '\' may be used as the separator.
+    /// </summary>
+    /// <param name="path">The full path of the file in the storage (e.g. <c>mods/core.stormmod/base.stormdata/gamedata.xml</c>), such as one from <see cref="EnumerateFiles(string?)"/>.</param>
+    /// <param name="cancellationToken">A token to cancel the download.</param>
+    /// <returns>The file's contents. The caller owns the stream and must dispose of it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The storage is disposed.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist in the storage, or it could not be read (e.g. its content key is not in the encoding table).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="Exception">
+    /// The file could not be downloaded. If its download already failed when it was prefetched (see <see cref="Prefetch(IEnumerable{string})"/>),
+    /// that download's error is thrown, and the file is not downloaded again.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// For an online storage, the file is downloaded asynchronously, unless it was prefetched or is in the <see cref="CASCStorageConfig.CacheDirectory"/>,
+    /// so many files can be downloaded at the same time without a thread waiting on each one.
+    /// </para>
+    /// <para>
+    /// It reads the same contents as <see cref="HeroesLoader.GetFile(string, string?)"/> of a <see cref="HeroesLoader"/> that reads from this storage.
+    /// </para>
+    /// </remarks>
+    public Task<Stream> OpenFileAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        return OpenFileCoreAsync(_entriesByPath, _prefetchedFiles, _clientHandler.OpenCKeyAsync, path, cancellationToken);
+    }
+
     internal static CASCStorage Open(CASCStorageConfig config, HttpClient? httpClient, IProgress<ProgressInfo>? progress)
     {
         // taken first, so the storage is opened with the same settings it reports, even if the caller's config is changed while it opens
@@ -339,6 +371,28 @@ public sealed class CASCStorage : IDisposable
         }
 
         return root;
+    }
+
+    // a file of entriesByPath (see CreateEntriesByPath), opened by its content key with openCKeyAsync; a prefetched file, or its download's error, is taken first, the same as OpenFile
+    internal static async Task<Stream> OpenFileCoreAsync(
+        Dictionary<string, MNDXEntry> entriesByPath,
+        PrefetchedFiles prefetchedFiles,
+        Func<FullKey, CancellationToken, Task<Stream?>> openCKeyAsync,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        string normalizedPath = NormalizePath(path);
+
+        // only taken once, then the file is opened again like any other file
+        if (prefetchedFiles.TryTake(normalizedPath, out Stream? prefetchedStream))
+            return prefetchedStream;
+
+        if (!entriesByPath.TryGetValue(normalizedPath, out MNDXEntry? entry))
+            throw new FileNotFoundException($"Could not find the file in the CASC storage: {path}", path);
+
+        Stream? stream = await openCKeyAsync(entry.Key, cancellationToken).ConfigureAwait(false);
+
+        return stream ?? throw new FileNotFoundException($"Could not read the file from the CASC storage: {path}", path);
     }
 
     // the size of a file of entriesByPath (see CreateEntriesByPath), from its content key's entry in the encoding table

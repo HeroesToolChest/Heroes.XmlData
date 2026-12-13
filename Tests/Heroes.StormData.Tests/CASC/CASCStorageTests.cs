@@ -9,6 +9,8 @@ namespace Heroes.StormData.CASC.Tests;
 [TestClass]
 public sealed class CASCStorageTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow("mods/core.stormmod/base.stormdata/gamedata.xml", "mods/core.stormmod/base.stormdata/gamedata.xml")]
     [DataRow("mods\\core.stormmod\\base.stormdata\\gamedata.xml", "mods/core.stormmod/base.stormdata/gamedata.xml")]
@@ -407,6 +409,172 @@ public sealed class CASCStorageTests
         // assert
         result.Should().BeFalse();
         size.Should().Be(0);
+    }
+
+    [TestMethod]
+    public async Task OpenFileCoreAsync_FileInStorage_OpensItsContentKeyWithToken()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1), CreateEntry("mods/a/two.xml", 2)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using CancellationTokenSource cancellationTokenSource = new();
+        using MemoryStream contents = new([1, 2, 3]);
+
+        List<(FullKey Key, CancellationToken Token)> calls = [];
+
+        // act
+        Stream result = await CASCStorage.OpenFileCoreAsync(
+            entriesByPath,
+            prefetchedFiles,
+            (key, token) =>
+            {
+                calls.Add((key, token));
+                return Task.FromResult<Stream?>(contents);
+            },
+            "mods/a/two.xml",
+            cancellationTokenSource.Token);
+
+        // assert
+        result.Should().BeSameAs(contents);
+        calls.Should().ContainSingle();
+        calls[0].Key.Should().Be(CreateKey(2));
+        calls[0].Token.Should().Be(cancellationTokenSource.Token);
+    }
+
+    [TestMethod]
+    [DataRow("MODS/A/ONE.XML")]
+    [DataRow("mods\\a\\one.xml")]
+    [DataRow("/mods//a/one.xml/")]
+    public async Task OpenFileCoreAsync_PathWithOtherCaseOrSeparators_OpensFile(string path)
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using MemoryStream contents = new();
+
+        // act
+        Stream result = await CASCStorage.OpenFileCoreAsync(entriesByPath, prefetchedFiles, (_, _) => Task.FromResult<Stream?>(contents), path, TestContext.CancellationToken);
+
+        // assert
+        result.Should().BeSameAs(contents);
+    }
+
+    [TestMethod]
+    [DataRow("mods/a/missing.xml")]
+    [DataRow("mods/a")]
+    [DataRow("")]
+    public async Task OpenFileCoreAsync_PathNotInStorage_ThrowsFileNotFoundExceptionWithoutOpening(string path)
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        bool isOpened = false;
+
+        // act
+        Func<Task> act = () => CASCStorage.OpenFileCoreAsync(
+            entriesByPath,
+            prefetchedFiles,
+            (_, _) =>
+            {
+                isOpened = true;
+                return Task.FromResult<Stream?>(null);
+            },
+            path,
+            TestContext.CancellationToken);
+
+        // assert
+        (await act.Should().ThrowAsync<FileNotFoundException>()).Which.FileName.Should().Be(path);
+        isOpened.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task OpenFileCoreAsync_ContentKeyCannotBeOpened_ThrowsFileNotFoundException()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+
+        // act
+        Func<Task> act = () => CASCStorage.OpenFileCoreAsync(entriesByPath, prefetchedFiles, (_, _) => Task.FromResult<Stream?>(null), "mods/a/one.xml", TestContext.CancellationToken);
+
+        // assert
+        await act.Should().ThrowAsync<FileNotFoundException>().WithMessage("Could not read the file from the CASC storage: mods/a/one.xml");
+    }
+
+    [TestMethod]
+    public async Task OpenFileCoreAsync_PrefetchedFile_ReturnsItOnceThenOpensFile()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using MemoryStream prefetched = new();
+        using MemoryStream opened = new();
+        prefetchedFiles.TryAdd("mods/a/one.xml", prefetched).Should().BeTrue();
+
+        int openCount = 0;
+        Task<Stream?> OpenCKeyAsync(FullKey key, CancellationToken token)
+        {
+            openCount++;
+            return Task.FromResult<Stream?>(opened);
+        }
+
+        // act
+        Stream first = await CASCStorage.OpenFileCoreAsync(entriesByPath, prefetchedFiles, OpenCKeyAsync, "MODS\\A\\ONE.XML", TestContext.CancellationToken);
+        int openCountAfterFirst = openCount;
+        Stream second = await CASCStorage.OpenFileCoreAsync(entriesByPath, prefetchedFiles, OpenCKeyAsync, "mods/a/one.xml", TestContext.CancellationToken);
+
+        // assert
+        first.Should().BeSameAs(prefetched);
+        openCountAfterFirst.Should().Be(0);
+        second.Should().BeSameAs(opened);
+        openCount.Should().Be(1);
+    }
+
+    [TestMethod]
+    public async Task OpenFileCoreAsync_PrefetchedDownloadFailed_ThrowsThatErrorWithoutOpening()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        prefetchedFiles.AddFailure("mods/a/one.xml", new HttpRequestException("all servers failed"));
+        bool isOpened = false;
+
+        // act
+        Func<Task> act = () => CASCStorage.OpenFileCoreAsync(
+            entriesByPath,
+            prefetchedFiles,
+            (_, _) =>
+            {
+                isOpened = true;
+                return Task.FromResult<Stream?>(null);
+            },
+            "mods/a/one.xml",
+            TestContext.CancellationToken);
+
+        // assert
+        await act.Should().ThrowAsync<HttpRequestException>().WithMessage("all servers failed");
+        isOpened.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public async Task OpenFileCoreAsync_OpeningThrows_ExceptionIsThrown()
+    {
+        // arrange
+        Dictionary<string, MNDXEntry> entriesByPath = CASCStorage.CreateEntriesByPath([CreateEntry("mods/a/one.xml", 1)]);
+        using PrefetchedFiles prefetchedFiles = new();
+        using CancellationTokenSource cancellationTokenSource = new();
+        await cancellationTokenSource.CancelAsync();
+
+        // act
+        Func<Task> act = () => CASCStorage.OpenFileCoreAsync(
+            entriesByPath,
+            prefetchedFiles,
+            (_, token) => Task.FromCanceled<Stream?>(token),
+            "mods/a/one.xml",
+            cancellationTokenSource.Token);
+
+        // assert
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
     // a key whose first byte is the id, so the keys sort by id
