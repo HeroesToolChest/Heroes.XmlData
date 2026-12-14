@@ -1,4 +1,4 @@
-﻿namespace Heroes.StormData.Cache.Files;
+namespace Heroes.StormData.Cache.Files;
 
 /// <summary>
 /// Looks up files across the base, map, and custom <see cref="FileCache"/> layers.
@@ -27,7 +27,7 @@ internal sealed class LayeredFileCache
     /// Tries to retrieve the first <c>.stormlayout</c> file by its relative <c>ui</c> path from the data storages.
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/hero/herotalents.stormlayout</c>).
+    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/ui/herotalenttreeselectionpanel.stormlayout</c>).
     /// This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <param name="stormFile">When this method returns, contains the <see cref="StormFile"/> associated with the specified path, if found; otherwise, <see langword="null"/>.</param>
@@ -41,7 +41,7 @@ internal sealed class LayeredFileCache
     /// Tries to retrieve the first asset file (e.g. a <c>.dds</c> file) by its relative <c>assets</c> path from the data storages.
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur.dds</c>).
+    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur_symbiote.dds</c>).
     /// This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <param name="stormFile">When this method returns, contains the <see cref="StormFile"/> associated with the specified path, if found; otherwise, <see langword="null"/>.</param>

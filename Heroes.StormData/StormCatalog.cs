@@ -287,7 +287,7 @@ public sealed class StormCatalog
     /// Determines if a <c>.stormlayout</c> file exists.
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/hero/herotalents.stormlayout</c>).
+    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/ui/herotalenttreeselectionpanel.stormlayout</c>).
     /// This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <returns><see langword="true"/> if the file exists; otherwise <see langword="false"/>, which includes <paramref name="relativePath"/> being empty.</returns>
@@ -301,7 +301,7 @@ public sealed class StormCatalog
     /// </para>
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/hero/herotalents.stormlayout</c>).
+    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/ui/herotalenttreeselectionpanel.stormlayout</c>).
     /// This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <param name="stormFile">When this method returns, contains the <see cref="StormFile"/>, if found; otherwise, <see langword="null"/>.</param>
@@ -317,7 +317,7 @@ public sealed class StormCatalog
     /// </para>
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/hero/herotalents.stormlayout</c>).
+    /// The path of the file relative to the <c>base.stormdata</c> directory, which starts with <c>ui</c> (e.g. <c>ui/layout/ui/herotalenttreeselectionpanel.stormlayout</c>).
     /// This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <returns>The <see cref="StormFile"/>.</returns>
@@ -336,7 +336,7 @@ public sealed class StormCatalog
     /// Determines if an asset file (such as a <c>.dds</c> image) exists.
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur.dds</c>),
+    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur_symbiote.dds</c>),
     /// the same as the asset paths in the XML and <c>assets.txt</c> files. This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <returns><see langword="true"/> if the file exists; otherwise <see langword="false"/>, which includes <paramref name="relativePath"/> being empty.</returns>
@@ -350,7 +350,7 @@ public sealed class StormCatalog
     /// </para>
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur.dds</c>),
+    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur_symbiote.dds</c>),
     /// the same as the asset paths in the XML and <c>assets.txt</c> files. This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <param name="stormFile">When this method returns, contains the <see cref="StormFile"/>, if found; otherwise, <see langword="null"/>.</param>
@@ -366,7 +366,7 @@ public sealed class StormCatalog
     /// </para>
     /// </summary>
     /// <param name="relativePath">
-    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur.dds</c>),
+    /// The path of the file relative to the <c>base.stormassets</c> directory, which starts with <c>assets</c> (e.g. <c>assets/textures/storm_ui_icon_abathur_symbiote.dds</c>),
     /// the same as the asset paths in the XML and <c>assets.txt</c> files. This is case-insensitive and either <c>/</c> or <c>\</c> can be used as the directory separator.
     /// </param>
     /// <returns>The <see cref="StormFile"/>.</returns>
