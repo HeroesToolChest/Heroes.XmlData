@@ -40,7 +40,7 @@ string name = stormCatalog.GetGameString("Unit/Name/HeroAbathur");
 ```
 
 ## Loading the source
-A `HeroesLoader` is created from one of three sources.
+A `HeroesLoader` is created from a CASC storage (a local installation or online), from extracted files, or with no source.
 
 ### Local installation
 ```C#
@@ -91,7 +91,7 @@ string? version = await HeroesLoader.GetCASCVersionAsync(cascConfig, httpClient)
 
 After loading, `heroesLoader.HeroesVersion` and `heroesLoader.IsPtr` give the version of the loaded data.
 
-Opening a CASC storage reports its progress, one `ProgressStage` after another, to an optional `IProgress<ProgressInfo>`:
+Opening a CASC storage reports its progress, one `ProgressStage` after another, to an optional `IProgress<ProgressInfo>`.
 ```C#
 using TACTLib.Client;
 
@@ -165,7 +165,7 @@ StormXmlElement element = stormCatalog.GetElement("Unit", "HeroAbathur");
 double lifeMax = element.Members["LifeMax"].Value.GetDouble();
 string? parent = element.Parent;
 
-// a nested member of an array, by its index
+// a nested member: the Energy item of the Vital array in Cost
 StormXmlElement abil = stormCatalog.GetElement("Abil", "AlarakDiscordStrike");
 string energyCost = abil.Members["Cost"].ByMember["Vital"].ByIndex["Energy"].Value.GetString();
 
@@ -201,14 +201,14 @@ Console.WriteLine(parsed.PlainText);
 Console.WriteLine(parsed.PlainTextWithScaling);
 Console.WriteLine(parsed.ColoredText);
 
-// any gamestring text can be parsed, from any source
-GameStringText text = stormCatalog.ParseGameString(raw, StormLocale.FRFR);
+// any gamestring text can be parsed, from any source, in the loaded locale
+GameStringText text = stormCatalog.ParseGameString(raw);
 
 // all the loaded gamestrings, by id
 IReadOnlyDictionary<string, string> gameStrings = stormCatalog.GetGameStrings();
 ```
 
-`GameStringText` is from [Heroes.LocaleText](https://github.com/HeroesToolChest/Heroes.LocaleText). Pass `extractFontValues: true` to the parse methods to collect the style and constant names of the text's font tags.
+`GameStringText` is from [Heroes.LocaleText](https://github.com/HeroesToolChest/Heroes.LocaleText). To parse text of another locale, pass its locale (e.g. `ParseGameString(text, StormLocale.FRFR)`); the locale formats the numbers and the scaling text. Pass `extractFontValues: true` to save the `val` values of the text's font style and constant tags in `FontStyleValues` and `FontConstantValues`.
 
 The asset texts (from the `assets.txt` files) are read the same way with `GetAssetString` and `TryGetAssetString`.
 
@@ -305,8 +305,8 @@ A custom mod can also add style elements, asset texts, asset and layout file pat
 - The load and unload methods, and the map methods (which may load the depot cache), must not be called at the same time as each other.
 - The `StormCatalog` can be read from more than one thread, but not while the loader is loading or unloading. Load first, then read.
 - The file methods (`FileExists`, `GetFile`, `TryGetFile`) only read from the source, so they can be called from more than one thread.
-- The methods that may read from the source take an optional `CancellationToken`. A canceled method throws an `OperationCanceledException`.
-- If loading the base `stormmods` fails (a cancel included), they cannot be loaded again by that instance: create a new `HeroesLoader`.
+- The methods that may load from the source, and `OpenCASCStorageAsync`, take an optional `CancellationToken`. A canceled method throws an `OperationCanceledException`.
+- If loading the base `stormmods` fails after it has started (a cancel included), they cannot be loaded again by that instance: create a new `HeroesLoader`.
 
 ## Developing
 To build and compile the code, it is recommended to use the latest version of [Visual Studio 2026 or Visual Studio Code](https://visualstudio.microsoft.com/downloads/).
