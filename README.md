@@ -1,95 +1,327 @@
-# Heroes Xml Data
-[![Build](https://github.com/HeroesToolChest/Heroes.XmlData/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/HeroesToolChest/Heroes.XmlData/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/release/HeroesToolChest/Heroes.XmlData.svg)](https://github.com/HeroesToolChest/Heroes.XmlData/releases/latest) 
-[![NuGet](https://img.shields.io/nuget/v/Heroes.XmlData.svg)](https://www.nuget.org/packages/Heroes.XmlData/)
+# Heroes Storm Data
+[![Build](https://github.com/HeroesToolChest/Heroes.StormData/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/HeroesToolChest/Heroes.StormData/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/release/HeroesToolChest/Heroes.StormData.svg)](https://github.com/HeroesToolChest/Heroes.StormData/releases/latest)
+[![NuGet](https://img.shields.io/nuget/v/Heroes.StormData.svg)](https://www.nuget.org/packages/Heroes.StormData/)
 
-Heroes Xml Data is a .NET library that parses the Heroes of the Storm CASC storage files through the use of [CascLib](https://github.com/WoW-Tools/CascLib) and provides an API to access the files and data.
+Heroes Storm Data is a .NET library that loads the Heroes of the Storm game data (the `stormmods`, battleground `mapmods`, and gamestrings) and gives read access to it the way the game sees it.
+
+The data can be loaded from a local Heroes of the Storm installation, from Blizzard's online servers, or from extracted files. CASC storage is read with [Heroes.TACTLib](https://github.com/HeroesToolChest/Heroes.TACTLib).
+
+Once loaded, the `StormCatalog` provides:
+- XML elements merged across the base, map, and custom layers, including their `parent` elements and default elements
+- raw and parsed gamestrings, with their data references (`<d ref="..." />`) calculated from the loaded data
+- per-level scaling values
+- `.stormstyle` styles and constants
+- layout and asset files
+- ability link indexes, as used by a replay's game events
 
 ## Usage
-### Loading Storage
-Heroes of the Storm data can be loaded from three sources: a local Heroes of the Storm installation, online, or already extracted data files.
-
-To extract the data files, use a tool such as [Heroes Data Parser](https://github.com/HeroesToolChest/HeroesDataParser), [CASCExplorer](https://github.com/WoW-Tools/CASCExplorer), or [CascView](http://www.zezula.net/en/casc/main.html).
-
-Example of loading from local installation:
 ```C#
-// get the casc configuration, specifying the local storage
-CASCConfig cascConfig = HeroesXmlLoader.GetCASCConfig("Path\to\Heroes of the Storm");
+using Heroes.LocaleText;
+using Heroes.StormData;
+using Heroes.StormData.CASC;
+using Heroes.StormData.Xml.Elements;
 
-// load from the local installation
-HeroesXmlLoader heroesXmlLoader = HeroesXmlLoader.LoadWithCASC(cascConfig, new HttpClient());
-```
+CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig(@"C:\Program Files (x86)\Heroes of the Storm");
 
-Example of loading from online:
-```C#
-HttpClient httpClient = new();
+using CASCStorage cascStorage = HeroesLoader.OpenCASCStorage(cascConfig);
 
-// get the casc configuration, specifying online storage
-CASCConfig cascConfig = HeroesXmlLoader.GetOnlineCASCConfig(httpClient, isPtr: false);
-
-// load from online
-HeroesXmlLoader heroesXmlLoader = HeroesXmlLoader.LoadWithCASC(cascConfig, httpClient);
-```
-
-Example of loading from extracted data files:
-```C#
-// specify the mods root directory
-// if on linux or macos, ensure all directories and files are in lowercase characters
-HeroesXmlLoader heroesXmlLoader = HeroesXmlLoader.LoadWithFile("Path\to\mods");
-```
-
-There is also an optional `ProgressReporter` that may be passed in to the `LoadWithCASC` and `LoadWithFile` methods:
-```C#
-// optional progress reporting
-Progress<ProgressInfo> progress = new(p =>
+HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascStorage, new HeroesLoaderOptions
 {
-    Console.WriteLine($"Progress: {p.Percentage}% - {p.Message}");
+    GameStringsLocale = StormLocale.ENUS,
 });
-ProgressReporter progressReporter = new(progress);
 
-// HeroesXmlLoader.LoadWithCASC(cascConfig, httpClient, progressReporter: progressReporter);
-// HeroesXmlLoader.LoadWithFile("Path\to\mods, progressReporter: progressReporter);
+StormCatalog stormCatalog = heroesLoader.StormCatalog;
+
+StormXmlElement abathur = stormCatalog.GetElement("Unit", "HeroAbathur");
+double lifeMax = abathur.Members["LifeMax"].Value.GetDouble();
+
+string name = stormCatalog.GetGameString("Unit/Name/HeroAbathur");
 ```
 
-### HeroesXmlLoader
-After loading the storage, the `HeroesXmlLoader` instance also provides an API to access file-related methods and properties, such as `FileExists` and `GetFile`.
+## Loading the source
+A `HeroesLoader` is created from one of three sources.
+
+### Local installation
 ```C#
-string filePath = @"mods\heromods\alarak.stormmod\base.stormdata\gamedata.xml";
-bool exists = heroesXmlLoader.FileExists(filePath);
-Stream fileStream = heroesXmlLoader.GetFile(filePath);
+CASCStorageConfig cascConfig = HeroesLoader.GetCASCConfig(@"Path\to\Heroes of the Storm");
+
+using CASCStorage cascStorage = HeroesLoader.OpenCASCStorage(cascConfig);
+
+HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascStorage);
 ```
 
-If the file is an MPQ file, the second argument can be provided to look up an entry:
+The path is the directory that has the `.build.info` file; it may be the live or the PTR installation. Set `cascConfig.DownloadMissingLocalFiles = true` to download any file missing from the installation (this needs an `HttpClient`).
+
+### Online
 ```C#
-string filePath = @"mods\core.stormmod\base.stormdata\depotcache\7b\7a\7b7a83395746a818eb7f842a7ff0a27699c93b5a9d170d1c0993a3cc0058e1d0.s2ma";
-string mpqEntry = @"enus.stormdata\localizeddata\gamestrings.txt";
+CASCStorageConfig cascConfig = HeroesLoader.GetOnlineCASCConfig(isPtr: false);
 
-bool exists2 = heroesXmlLoader.FileExists(filePath, mpqEntry);
-Stream mpqFileStream = heroesXmlLoader.GetFile(filePath, mpqEntry);
+// optional: keep the downloaded files, so they are read from disk the next time
+cascConfig.CacheDirectory = Path.Combine(Environment.CurrentDirectory, "cdncache");
+
+using HttpClient httpClient = new();
+using CASCStorage cascStorage = await HeroesLoader.OpenCASCStorageAsync(cascConfig, httpClient);
+
+HeroesLoader heroesLoader = HeroesLoader.LoadWithCASC(cascStorage);
 ```
-### Loading StormMods
-Use the `HeroesXmlLoader` instance to load the stormmods. `LoadMapMod` and `LoadGameStrings` may be called as many times as needed to switch between different maps and locales.
+
+Opening an online storage downloads about 150 MB, and loading the `stormmods`, gamestrings, and maps downloads more as the files are read. The cache directory is pruned when the storage is disposed, by `CacheMaxUnusedAge` (30 days by default) and `CacheMaxSize` (1 GiB by default).
+
+The storage keeps using the `HttpClient`, so dispose of it only after the storage.
+
+### Extracted files
+```C#
+// the mods directory of extracted data
+HeroesLoader heroesLoader = HeroesLoader.LoadWithFile(@"Path\to\mods");
+```
+
+The files can be extracted with a tool such as [Heroes Data Parser](https://github.com/HeroesToolChest/HeroesDataParser). If the directory has an `hdp.info` file, its version and PTR flag are read into `HeroesVersion` and `IsPtr`.
+
+On Linux and macOS, every directory and file under the `mods` directory must have a lowercase name.
+
+### No source
+`HeroesLoader.LoadWithEmpty()` creates a loader with no `stormmods` and no maps, for data that only comes from [custom mods](#custom-mods), such as in tests.
+
+### Version and progress
+The version of a CASC storage is known before it is opened:
+```C#
+string? version = await HeroesLoader.GetCASCVersionAsync(cascConfig, httpClient); // e.g. 2.57.1.98785
+```
+
+After loading, `heroesLoader.HeroesVersion` and `heroesLoader.IsPtr` give the version of the loaded data.
+
+Opening a CASC storage reports its progress, one `ProgressStage` after another, to an optional `IProgress<ProgressInfo>`:
+```C#
+using TACTLib.Client;
+
+Progress<ProgressInfo> progress = new(p => Console.WriteLine($"[{p.Stage}] {p.Message} {p.Percentage}%"));
+
+using CASCStorage cascStorage = await HeroesLoader.OpenCASCStorageAsync(cascConfig, httpClient, progress, cancellationToken);
+```
+
+Set `cascConfig.LogFilePath` to write TACTLib's log to a file while the storage is open.
+
+### Storage ownership
+The caller owns the `CASCStorage`. A `HeroesLoader` only reads from it, so keep the storage open for as long as the loader is used, and dispose of it afterwards. More than one loader can share one storage.
+
+## Loading the data
+Without options, creating a loader loads nothing. The load methods load whatever they depend on themselves (such as the base `stormmods`), so they can be called in any order, and they do nothing when the requested data is already loaded.
 
 ```C#
-// loads the base stormmods
-heroesXmlLoader.LoadStormMods();
+// the base stormmods (core, heroes, heroesdata, and their dependencies)
+heroesLoader.LoadStormMods();
 
-// optionally load a map mod
-heroesXmlLoader.LoadMapMod("Warhead Junction");
+// a battleground mapmod, by its enUS title
+heroesLoader.LoadMapMod("Cursed Hollow");
 
-// optionally load a locale, defaults to enUS
-heroesXmlLoader.LoadGameStrings(StormLocale.ENUS);
+// the gamestrings of a locale, enUS by default
+heroesLoader.LoadGameStrings(StormLocale.ENUS);
 ```
 
-### HeroesData
-Get the `HeroesData` from the `HeroesXmlLoader` instance. This can be used to obtain data directly from the xml data, gamestrings, layout files, etc.
+`LoadMapMod` and `LoadGameStrings` can be called as many times as needed to switch between maps and locales. If gamestrings are loaded, loading a different map reloads them to include the map's. `UnloadMapMod()` removes the map's data, its gamestrings included, and leaves the base data and the locale as they are.
 
-Visit the [wiki](https://github.com/HeroesToolChest/Heroes.XmlData/wiki) for examples.
+To change the map and the locale at once, use `Load` (or pass the options to `LoadWithCASC` or `LoadWithFile`), which reloads the gamestrings only once:
+```C#
+heroesLoader.Load(new HeroesLoaderOptions
+{
+    MapTitle = "Braxis Holdout",
+    GameStringsLocale = StormLocale.KOKR,
+});
+```
+
+A `null` option leaves that part as it is.
+
+The loader's state is in `IsStormModsLoaded`, `LoadedMapTitle`, `IsStormMapModLoaded`, and `GameStringsLocale`.
+
+### Maps
+The maps come from the depot cache, which is loaded the first time a map is needed.
+
+```C#
+IReadOnlyList<string> mapTitles = heroesLoader.GetMapTitles();
+
+bool exists = heroesLoader.StormMapExists("Alterac Pass");
+
+// returns false, instead of throwing, if the map is not found
+bool isLoaded = heroesLoader.TryLoadMapMod("Alterac Pass");
+
+StormMap stormMap = heroesLoader.GetStormMap("Alterac Pass");
+Console.WriteLine($"{stormMap.MapId} {stormMap.MapSize} {stormMap.NameByLocale[StormLocale.DEDE]}");
+
+// the stormmods of the loaded map, in load order
+IReadOnlyList<StormMapDependency> dependencies = heroesLoader.GetLoadedStormMapDependencies();
+```
+
+## Reading the data
+All the loaded data is read through `heroesLoader.StormCatalog`. It is the same instance for the lifetime of the loader and always reflects what is currently loaded, so its results change as a map or gamestrings are loaded.
+
+### XML elements
+Elements are looked up by their catalog name (e.g. `Unit`, `Effect`, `Abil`) and `id`. The returned element is merged from every loaded layer (base, then map, then custom), its `parent` elements, and its default element, so inherited values are included.
+
+```C#
+StormXmlElement element = stormCatalog.GetElement("Unit", "HeroAbathur");
+
+// a single value
+double lifeMax = element.Members["LifeMax"].Value.GetDouble();
+string? parent = element.Parent;
+
+// a nested member of an array, by its index
+StormXmlElement abil = stormCatalog.GetElement("Abil", "AlarakDiscordStrike");
+string energyCost = abil.Members["Cost"].ByMember["Vital"].ByIndex["Energy"].Value.GetString();
+
+if (stormCatalog.TryGetElement("Effect", "GuldanHorrifyDamage", out StormXmlElement? effect))
+{
+    string amount = effect.Members["Amount"].Value.RawValue;
+}
+
+// every id in a catalog
+IReadOnlyList<string> unitIds = stormCatalog.GetElementIds("Unit");
+
+// catalog and element names
+string catalogName = stormCatalog.GetCatalogName("CEffectDamage"); // Effect
+IReadOnlyList<string> elementNames = stormCatalog.GetElementNames("Effect"); // CEffect, CEffectAbortChannelOrders, ... (sorted)
+
+// the default element of an element name (the element with no id)
+StormXmlElement defaultElement = stormCatalog.GetDefaultElement("CUnit");
+```
+
+`ElementExists` checks for an element without merging it. `StormFiles` on an element lists the files it was defined in.
+
+Catalog names are case-insensitive; `id`s are case-sensitive.
+
+### Gamestrings
+```C#
+// the raw gamestring, as written in the gamestrings.txt file
+string raw = stormCatalog.GetGameString("Unit/Name/HeroAbathur");
+
+// parsed: the data references are replaced with their values from the loaded data
+GameStringText parsed = stormCatalog.GetParsedGameString("Button/Tooltip/AbathurSymbiote");
+
+Console.WriteLine(parsed.PlainText);
+Console.WriteLine(parsed.PlainTextWithScaling);
+Console.WriteLine(parsed.ColoredText);
+
+// any gamestring text can be parsed, from any source
+GameStringText text = stormCatalog.ParseGameString(raw, StormLocale.FRFR);
+
+// all the loaded gamestrings, by id
+IReadOnlyDictionary<string, string> gameStrings = stormCatalog.GetGameStrings();
+```
+
+`GameStringText` is from [Heroes.LocaleText](https://github.com/HeroesToolChest/Heroes.LocaleText). Pass `extractFontValues: true` to the parse methods to collect the style and constant names of the text's font tags.
+
+The asset texts (from the `assets.txt` files) are read the same way with `GetAssetString` and `TryGetAssetString`.
+
+### Level scaling
+```C#
+// the per-level scaling of a field, from a LevelScalingArray modification
+StormNumber scaling = stormCatalog.GetScaling("Unit", "HeroMuradin", "LifeMax");
+
+Console.WriteLine(scaling.Value);      // 0.04, as written in the data
+Console.WriteLine(scaling.FixedValue); // 0.0400390625, as the game stores it
+```
+
+### Styles
+```C#
+using Heroes.StormData.Xml.Elements.Style;
+
+// <Constant name="ColorGray" val="a7a7a7" />
+if (stormCatalog.TryGetStyleConstantValue("ColorGray", out string? color))
+    Console.WriteLine(color);
+
+StormXmlStyleElement style = stormCatalog.GetStyle("StandardTooltipHeader");
+string textColor = style.Members["textcolor"].Value.RawValue;
+```
+
+### Layout and asset files
+Layout paths are relative to the `base.stormdata` directory (they start with `ui`). Asset paths are relative to the `base.stormassets` directory (they start with `assets`), the same as they are written in the XML. Both are case-insensitive, and either `/` or `\` works.
+
+```C#
+StormFile layoutFile = stormCatalog.GetStormLayoutFile("ui/layout/ui/herotalenttreeselectionpanel.stormlayout");
+StormFile assetFile = stormCatalog.GetAssetFile("assets/textures/storm_ui_icon_abathur_symbiote.dds");
+
+using Stream stream = heroesLoader.GetFile(assetFile);
+```
+
+A `StormFile` may be an entry in an MPQ archive (`IsInMpqArchive`); `heroesLoader.GetFile` opens it either way.
+
+### Ability links
+A replay's game events refer to abilities by index (`m_abilLink`). The catalog gives the same indexes as the game, from the loaded data:
+
+```C#
+string abilId = stormCatalog.GetAbilLinkId(1234);
+int abilLink = stormCatalog.GetAbilLink("AlarakDiscordStrike");
+
+// every id, in index order (an index with no id is an empty string)
+IReadOnlyList<string> abilLinkIds = stormCatalog.GetAbilLinkIds();
+```
+
+A map's ability links come after the base ones, so load the replay's map first.
+
+## Files
+The loader opens any file of its source, or an entry in an MPQ archive file (such as a map's `.s2ma` file). Paths are relative to the `mods` directory.
+
+```C#
+string filePath = @"heromods\alarak.stormmod\base.stormdata\gamedata.xml";
+
+if (heroesLoader.TryGetFile(filePath, out Stream? stream))
+{
+    using (stream)
+    {
+        // ...
+    }
+}
+
+string mapFilePath = stormMap.S2MAFilePath;
+bool exists = heroesLoader.FileExists(mapFilePath, @"enus.stormdata\localizeddata\gamestrings.txt");
+```
+
+The caller disposes of the returned `Stream`.
+
+## Custom mods
+A `ManualModLoader` builds a `stormmod` from data given in code. It loads into the custom layer, which overrides the base and map layers, and stays loaded when a map or gamestrings are loaded.
+
+> [!NOTE]
+> The custom layer is mainly for testing. The game itself never loads it, so it is a way to give your code known data, or to override a few values of the real data, without changing any files. Together with `HeroesLoader.LoadWithEmpty()`, a test can run with no game data at all.
+
+```C#
+ManualModLoader customMod = new ManualModLoader("MyMod")
+    .AddElements("""
+        <CUnit id="HeroAbathur">
+          <LifeMax value="1000" />
+        </CUnit>
+        """)
+    .AddGameStrings(["Unit/Name/HeroAbathur=Custom Abathur"], StormLocale.ENUS);
+
+heroesLoader.LoadCustomMod(customMod);
+
+// later
+heroesLoader.UnloadCustomMods();
+```
+
+A custom mod can also add style elements, asset texts, asset and layout file paths, and maps (`StormMap`).
+
+## Threading and cancellation
+- The load and unload methods, and the map methods (which may load the depot cache), must not be called at the same time as each other.
+- The `StormCatalog` can be read from more than one thread, but not while the loader is loading or unloading. Load first, then read.
+- The file methods (`FileExists`, `GetFile`, `TryGetFile`) only read from the source, so they can be called from more than one thread.
+- The methods that may read from the source take an optional `CancellationToken`. A canceled method throws an `OperationCanceledException`.
+- If loading the base `stormmods` fails (a cancel included), they cannot be loaded again by that instance: create a new `HeroesLoader`.
 
 ## Developing
-To build the code, it is recommended to use the latest version of [Visual Studio 2026 or Visual Studio Code](https://visualstudio.microsoft.com/downloads/).
+To build and compile the code, it is recommended to use the latest version of [Visual Studio 2026 or Visual Studio Code](https://visualstudio.microsoft.com/downloads/).
 
 Another option is to use the dotnet CLI tools from the latest [.NET SDK](https://dotnet.microsoft.com/download).
 
+[Heroes.TACTLib](https://github.com/HeroesToolChest/Heroes.TACTLib) is a git submodule, so clone the repository with its submodules:
+```
+git clone --recurse-submodules https://github.com/HeroesToolChest/Heroes.StormData.git
+```
+
+or, in an existing clone:
+```
+git submodule update --init
+```
+
 ## License
-[MIT license](/LICENSE)
+[MIT license](https://github.com/HeroesToolChest/Heroes.StormData/blob/main/LICENSE)
