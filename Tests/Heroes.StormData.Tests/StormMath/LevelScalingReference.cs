@@ -1,0 +1,221 @@
+namespace Heroes.StormData.StormMath.Tests;
+
+/// <summary>
+/// A reference implementation, for tests only, of how the game works out a level-scaled value at a hero level,
+/// as described in the Heroes.LocaleText README ("Calculating the Value at a Level"). Heroes.StormData writes the
+/// <c>formula</c> and <c>precision</c> attributes but never works out a value at a level itself, so this checks
+/// that what it writes gives the values the game shows.
+/// </summary>
+/// <remarks>
+/// The game stores numbers as fixed-point, in steps of 1/4096. A scaled value starts at its base rounded to the nearest step,
+/// then for each level it is multiplied by 1 + scaling and rounded down to a step.
+/// </remarks>
+internal static class LevelScalingReference
+{
+    // the game stores numbers in steps of 1/4096 (fixed-point 20.12)
+    private const int StepShift = 12;
+    private const long StepsPerOne = 1L << StepShift;
+
+    // life regen is stored per game loop, and there are 16 game loops a second
+    private const long GameLoopsPerSecond = 16;
+
+    /// <summary>
+    /// Gets <paramref name="value"/> in steps of 1/4096, rounded to the nearest step, halves away from zero,
+    /// the same as <see cref="MathHelpers.ToStormFixedLiteralValue(double)"/>.
+    /// </summary>
+    /// <param name="value">The value as written in the data.</param>
+    /// <returns>The number of steps.</returns>
+    public static long ToSteps(double value) => (long)Math.Round(value * StepsPerOne, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Scales <paramref name="steps"/> one level at a time, rounding down to a step each level.
+    /// </summary>
+    /// <param name="steps">The value at level 0, in steps.</param>
+    /// <param name="scaling">The scaling, as written in the data (0.04) or as stored (0.0400390625); both are the same step.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The value at <paramref name="level"/>, in steps.</returns>
+    public static long ScaleSteps(long steps, double scaling, int level)
+    {
+        long scalingSteps = ToSteps(scaling);
+
+        // an arithmetic shift rounds down (towards negative infinity), the same as the game
+        for (int i = 0; i < level; i++)
+            steps = (steps * (StepsPerOne + scalingSteps)) >> StepShift;
+
+        return steps;
+    }
+
+    /// <summary>
+    /// Gets the value of <c>scaled(base,scaling)</c> at <paramref name="level"/>.
+    /// </summary>
+    /// <param name="baseValue">The value at level 0.</param>
+    /// <param name="scaling">The scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The scaled value.</returns>
+    public static double Scaled(double baseValue, double scaling, int level) => (double)ScaleSteps(ToSteps(baseValue), scaling, level) / StepsPerOne;
+
+    /// <summary>
+    /// Gets the value a tooltip shows at <paramref name="level"/>: the formula worked out with each <c>scaled()</c> at the level,
+    /// rounded to <paramref name="precision"/> decimal places, halves to even.
+    /// </summary>
+    /// <param name="formula">The <c>formula</c> attribute, e.g. <c>scaled(31,0.0400390625)*48</c>.</param>
+    /// <param name="precision">The <c>precision</c> attribute.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The value shown.</returns>
+    public static double TooltipValue(string formula, int precision, int level) =>
+        Math.Round(new FormulaEvaluator(formula, level).Evaluate(), precision, MidpointRounding.ToEven);
+
+    /// <summary>
+    /// Gets the hero life shown at <paramref name="level"/>: the scaled life, rounded up.
+    /// </summary>
+    /// <param name="baseLife">The <c>LifeMax</c>.</param>
+    /// <param name="scaling">The life scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The life shown.</returns>
+    public static double Life(double baseLife, double scaling, int level) => Math.Ceiling(Scaled(baseLife, scaling, level));
+
+    /// <summary>
+    /// Gets the life regen per second shown at <paramref name="level"/>. The regen is stored per game loop: the per-second value
+    /// rounded to the nearest step, then divided by 16 and rounded down to a step. That is scaled per level, then shown
+    /// as a per-second value (times 16) rounded to 2 decimal places, halves to even.
+    /// </summary>
+    /// <param name="baseRegenPerSecond">The <c>LifeRegenRate</c>, per second.</param>
+    /// <param name="scaling">The life regen scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The life regen per second shown.</returns>
+    public static double LifeRegen(double baseRegenPerSecond, double scaling, int level)
+    {
+        // an arithmetic shift rounds down; 16 is 2^4
+        long perGameLoopSteps = ToSteps(baseRegenPerSecond) >> 4;
+        long scaledSteps = ScaleSteps(perGameLoopSteps, scaling, level);
+
+        return Math.Round((double)(scaledSteps * GameLoopsPerSecond) / StepsPerOne, 2, MidpointRounding.ToEven);
+    }
+
+    /// <summary>
+    /// Gets the attack damage shown at <paramref name="level"/>: the scaled damage, rounded to 1 decimal place.
+    /// </summary>
+    /// <param name="baseDamage">The weapon damage.</param>
+    /// <param name="scaling">The damage scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The attack damage shown.</returns>
+    public static double AttackDamage(double baseDamage, double scaling, int level) => Math.Round(Scaled(baseDamage, scaling, level), 1, MidpointRounding.ToEven);
+
+    /// <summary>
+    /// Gets the shields shown at <paramref name="level"/>: the scaled shields, rounded down.
+    /// </summary>
+    /// <param name="baseShields">The <c>ShieldsMax</c>.</param>
+    /// <param name="scaling">The shields scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The shields shown.</returns>
+    public static double Shields(double baseShields, double scaling, int level) => Math.Floor(Scaled(baseShields, scaling, level));
+
+    // works out a formula with the usual operator precedence: numbers, scaled(base,scaling), + - * /, unary minus and parentheses
+    private ref struct FormulaEvaluator
+    {
+        private readonly ReadOnlySpan<char> _formula;
+        private readonly int _level;
+        private int _position;
+
+        public FormulaEvaluator(ReadOnlySpan<char> formula, int level)
+        {
+            _formula = formula;
+            _level = level;
+        }
+
+        public double Evaluate()
+        {
+            double value = ParseExpression();
+
+            if (_position != _formula.Length)
+                throw new FormatException($"Unexpected '{_formula[_position]}' at {_position} in {_formula}");
+
+            return value;
+        }
+
+        private double ParseExpression()
+        {
+            double value = ParseTerm();
+
+            while (_position < _formula.Length && _formula[_position] is '+' or '-')
+            {
+                char op = _formula[_position++];
+                double right = ParseTerm();
+
+                value = op == '+' ? value + right : value - right;
+            }
+
+            return value;
+        }
+
+        private double ParseTerm()
+        {
+            double value = ParseFactor();
+
+            while (_position < _formula.Length && _formula[_position] is '*' or '/')
+            {
+                char op = _formula[_position++];
+                double right = ParseFactor();
+
+                value = op == '*' ? value * right : value / right;
+            }
+
+            return value;
+        }
+
+        private double ParseFactor()
+        {
+            if (Peek() == '-')
+            {
+                _position++;
+                return -ParseFactor();
+            }
+
+            if (Peek() == '(')
+            {
+                _position++;
+                double value = ParseExpression();
+                Expect(')');
+
+                return value;
+            }
+
+            if (_formula[_position..].StartsWith($"{StormFormulaTerm.ScaledFunctionName}("))
+            {
+                _position += StormFormulaTerm.ScaledFunctionName.Length + 1;
+
+                double baseValue = ParseNumber();
+                Expect(',');
+                double scaling = ParseNumber();
+                Expect(')');
+
+                return Scaled(baseValue, scaling, _level);
+            }
+
+            return ParseNumber();
+        }
+
+        private double ParseNumber()
+        {
+            int start = _position;
+
+            if (Peek() == '-')
+                _position++;
+
+            while (_position < _formula.Length && (char.IsAsciiDigit(_formula[_position]) || _formula[_position] == '.'))
+                _position++;
+
+            return double.Parse(_formula[start.._position], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        }
+
+        private void Expect(char expected)
+        {
+            if (Peek() != expected)
+                throw new FormatException($"Expected '{expected}' at {_position} in {_formula}");
+
+            _position++;
+        }
+
+        private readonly char Peek() => _position < _formula.Length ? _formula[_position] : '\0';
+    }
+}
