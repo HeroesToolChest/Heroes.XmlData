@@ -9,9 +9,16 @@ namespace Heroes.StormData.StormMath.Tests;
 /// <remarks>
 /// The game stores numbers as fixed-point, in steps of 1/4096. A scaled value starts at its base rounded to the nearest step,
 /// then for each level it is multiplied by 1 + scaling and rounded down to a step.
+/// <para>
+/// A regen rate is stored per game loop and scaled its own way, which HDP writes as <c>scaledRegen(base,scaling)</c> in its hero and unit data,
+/// e.g. <c>scaledRegen(0.1875,0.0400390625)*16</c> (see <see cref="ScaledRegen(double, double, int)"/>). The gamestrings only have <c>scaled</c>.
+/// </para>
 /// </remarks>
 internal static class LevelScalingReference
 {
+    // HDP's function for a regen rate per game loop; Heroes.StormData doesn't write it
+    private const string ScaledRegenFunctionName = "scaledRegen";
+
     // the game stores numbers in steps of 1/4096 (fixed-point 20.12)
     private const int StepShift = 12;
     private const long StepsPerOne = 1L << StepShift;
@@ -55,6 +62,51 @@ internal static class LevelScalingReference
     public static double Scaled(double baseValue, double scaling, int level) => (double)ScaleSteps(ToSteps(baseValue), scaling, level) / StepsPerOne;
 
     /// <summary>
+    /// Scales a regen rate per game loop, <paramref name="perGameLoopSteps"/>, one level at a time: at each level, the rate times 16 is
+    /// scaled and rounded down to a step, then divided by 16 and rounded toward zero to a step.
+    /// </summary>
+    /// <remarks>
+    /// For a positive rate this is the same as <see cref="ScaleSteps(long, double, int)"/>. For a negative rate the two roundings go opposite ways,
+    /// down (away from zero) and then back toward zero, so it isn't, e.g. Zagara's Hydralisk (-50, 0.045) shows -186.77 at level 30,
+    /// where <see cref="ScaleSteps(long, double, int)"/> gives -186.96.
+    /// </remarks>
+    /// <param name="perGameLoopSteps">The rate per game loop at level 0, in steps.</param>
+    /// <param name="scaling">The scaling, as written in the data (0.04) or as stored (0.0400390625); both are the same step.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The rate per game loop at <paramref name="level"/>, in steps.</returns>
+    public static long ScaleRegenSteps(long perGameLoopSteps, double scaling, int level)
+    {
+        long multiplier = StepsPerOne + ToSteps(scaling);
+
+        // an arithmetic shift rounds down (towards negative infinity), and C# integer division rounds toward zero
+        for (int i = 0; i < level; i++)
+            perGameLoopSteps = ((perGameLoopSteps * GameLoopsPerSecond * multiplier) >> StepShift) / GameLoopsPerSecond;
+
+        return perGameLoopSteps;
+    }
+
+    /// <summary>
+    /// Gets the value of <c>scaledRegen(base,scaling)</c> at <paramref name="level"/>, a regen rate per game loop scaled the way the game scales it
+    /// (see <see cref="ScaleRegenSteps(long, double, int)"/>).
+    /// </summary>
+    /// <param name="baseValue">The rate per game loop at level 0.</param>
+    /// <param name="scaling">The scaling.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The scaled rate per game loop.</returns>
+    public static double ScaledRegen(double baseValue, double scaling, int level) => (double)ScaleRegenSteps(ToSteps(baseValue), scaling, level) / StepsPerOne;
+
+    /// <summary>
+    /// Gets the value a formula shows at <paramref name="level"/>: the formula worked out with each <c>scaled()</c> and <c>scaledRegen()</c> at the level,
+    /// rounded to <paramref name="precision"/> decimal places, halves to even.
+    /// </summary>
+    /// <param name="formula">The formula, e.g. a tooltip's <c>formula</c> attribute <c>scaled(31,0.0400390625)*48</c>, or HDP's <c>scaledRegen(0.1875,0.0400390625)*16</c>.</param>
+    /// <param name="precision">The decimal places, e.g. a tooltip's <c>precision</c> attribute, or 2 for regen.</param>
+    /// <param name="level">The hero level.</param>
+    /// <returns>The value shown.</returns>
+    public static double FormulaValue(string formula, int precision, int level) =>
+        Math.Round(new FormulaEvaluator(formula, level).Evaluate(), precision, MidpointRounding.ToEven);
+
+    /// <summary>
     /// Gets the value a tooltip shows at <paramref name="level"/>: the formula worked out with each <c>scaled()</c> at the level,
     /// rounded to <paramref name="precision"/> decimal places, halves to even.
     /// </summary>
@@ -62,8 +114,7 @@ internal static class LevelScalingReference
     /// <param name="precision">The <c>precision</c> attribute.</param>
     /// <param name="level">The hero level.</param>
     /// <returns>The value shown.</returns>
-    public static double TooltipValue(string formula, int precision, int level) =>
-        Math.Round(new FormulaEvaluator(formula, level).Evaluate(), precision, MidpointRounding.ToEven);
+    public static double TooltipValue(string formula, int precision, int level) => FormulaValue(formula, precision, level);
 
     /// <summary>
     /// Gets the hero life shown at <paramref name="level"/>: the scaled life, rounded up.
@@ -81,9 +132,7 @@ internal static class LevelScalingReference
     /// as a per-second value (times 16) rounded to 2 decimal places, halves to even.
     /// </summary>
     /// <remarks>
-    /// For a positive regen this is the same as scaling the regen per game loop with <see cref="ScaleSteps(long, double, int)"/>.
-    /// For a negative regen the two roundings go opposite ways, down (away from zero) and then back toward zero,
-    /// so it isn't, e.g. Zagara's Hydralisk (-50, 0.045) shows -186.77 at level 30, where <see cref="ScaleSteps(long, double, int)"/> gives -186.96.
+    /// This is HDP's <c>scaledRegen(base,scaling)*16</c>, with the base worked out from the per-second rate (see <see cref="ScaleRegenSteps(long, double, int)"/>).
     /// </remarks>
     /// <param name="baseRegenPerSecond">The <c>LifeRegenRate</c>, per second.</param>
     /// <param name="scaling">The life regen scaling.</param>
@@ -91,16 +140,11 @@ internal static class LevelScalingReference
     /// <returns>The life regen per second shown.</returns>
     public static double LifeRegen(double baseRegenPerSecond, double scaling, int level)
     {
-        long multiplier = StepsPerOne + ToSteps(scaling);
-
         // C# integer division rounds toward zero
         long perGameLoopSteps = ToSteps(baseRegenPerSecond) / GameLoopsPerSecond;
+        long scaledSteps = ScaleRegenSteps(perGameLoopSteps, scaling, level);
 
-        // an arithmetic shift rounds down (towards negative infinity)
-        for (int i = 0; i < level; i++)
-            perGameLoopSteps = ((perGameLoopSteps * GameLoopsPerSecond * multiplier) >> StepShift) / GameLoopsPerSecond;
-
-        return Math.Round((double)(perGameLoopSteps * GameLoopsPerSecond) / StepsPerOne, 2, MidpointRounding.ToEven);
+        return Math.Round((double)(scaledSteps * GameLoopsPerSecond) / StepsPerOne, 2, MidpointRounding.ToEven);
     }
 
     /// <summary>
@@ -121,7 +165,7 @@ internal static class LevelScalingReference
     /// <returns>The shields shown.</returns>
     public static double Shields(double baseShields, double scaling, int level) => Math.Floor(Scaled(baseShields, scaling, level));
 
-    // works out a formula with the usual operator precedence: numbers, scaled(base,scaling), + - * /, unary minus and parentheses
+    // works out a formula with the usual operator precedence: numbers, scaled(base,scaling), scaledRegen(base,scaling), + - * /, unary minus and parentheses
     private ref struct FormulaEvaluator
     {
         private readonly ReadOnlySpan<char> _formula;
@@ -201,6 +245,18 @@ internal static class LevelScalingReference
                 Expect(')');
 
                 return Scaled(baseValue, scaling, _level);
+            }
+
+            if (_formula[_position..].StartsWith($"{ScaledRegenFunctionName}("))
+            {
+                _position += ScaledRegenFunctionName.Length + 1;
+
+                double baseValue = ParseNumber();
+                Expect(',');
+                double scaling = ParseNumber();
+                Expect(')');
+
+                return ScaledRegen(baseValue, scaling, _level);
             }
 
             return ParseNumber();

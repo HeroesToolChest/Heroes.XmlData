@@ -220,6 +220,32 @@ public sealed class InGameLevelScalingTests
         value.Should().Be(shown);
     }
 
+    // Life regen formulas as HDP writes them in its hero and unit data (life.regenRateFormula): scaledRegen(regen per game loop,scaling)*16,
+    // shown to 2 decimal places, halves to even. The readings are the same as for LifeRegen_InGameReading_MatchesTheGame.
+    [TestMethod]
+    [DataRow("scaledRegen(0.1875,0.0400390625)*16", 30, 9.62, DisplayName = "Lúcio, level 30")] // exactly 9.625
+    [DataRow("scaledRegen(0.089111328125,0.0400390625)*16", 30, 4.54, DisplayName = "Abathur, level 30")]
+    [DataRow("scaledRegen(0.36767578125,0.0400390625)*16", 10, 8.69, DisplayName = "Diablo, level 10")]
+    [DataRow("scaledRegen(0.36767578125,0.0400390625)*16", 30, 19.01, DisplayName = "Diablo, level 30")]
+    [DataRow("scaledRegen(0.30859375,0.0400390625)*16", 1, 5.13, DisplayName = "Gazlowe, level 1")]
+    [DataRow("scaledRegen(0.30859375,0.0400390625)*16", 30, 15.92, DisplayName = "Gazlowe, level 30")]
+    [DataRow("scaledRegen(-0.8271484375,0.0400390625)*16", 1, -13.76, DisplayName = "Abathur's Locust, level 1")]
+    [DataRow("scaledRegen(-0.8271484375,0.0400390625)*16", 30, -42.88, DisplayName = "Abathur's Locust, level 30")]
+    [DataRow("scaledRegen(-13.875,0.0400390625)*16", 15, -400d, DisplayName = "Ragnaros's Molten Core, level 15")]
+    [DataRow("scaledRegen(-13.875,0.0400390625)*16", 30, -720.75, DisplayName = "Ragnaros's Molten Core, level 30")]
+    [DataRow("scaledRegen(-2.25,0.0400390625)*16", 30, -116.81, DisplayName = "Zagara's Roach, level 30")]
+    [DataRow("scaledRegen(-3.125,0.044921875)*16", 1, -52.25, DisplayName = "Zagara's Hydralisk, level 1")]
+    [DataRow("scaledRegen(-3.125,0.044921875)*16", 30, -186.77, DisplayName = "Zagara's Hydralisk, level 30")] // scaled() would give -186.96
+    [DataRow("scaledRegen(-0.66943359375,0.044921875)*16", 30, -39.92, DisplayName = "Zagara's Mutalisk, level 30")]
+    public void LifeRegenFormula_InGameReading_MatchesTheGame(string formula, int level, double shown)
+    {
+        // act
+        double value = LevelScalingReference.FormulaValue(formula, 2, level);
+
+        // assert
+        value.Should().Be(shown);
+    }
+
     // Attack damage: the scaled weapon damage, shown to 1 decimal place. Readings are from the Weapon & shield checks and Damage per level checks sheets.
     [TestMethod]
     [DataRow(180d, 0.04, 1, 187.2, DisplayName = "Ragnaros, level 1")]
