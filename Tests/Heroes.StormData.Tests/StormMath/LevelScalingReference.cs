@@ -76,20 +76,31 @@ internal static class LevelScalingReference
 
     /// <summary>
     /// Gets the life regen per second shown at <paramref name="level"/>. The regen is stored per game loop: the per-second value
-    /// rounded to the nearest step, then divided by 16 and rounded down to a step. That is scaled per level, then shown
+    /// rounded to the nearest step, then divided by 16 and rounded toward zero to a step. At each level, the regen per game loop
+    /// times 16 is scaled and rounded down to a step, then divided by 16 and rounded toward zero to a step. It is shown
     /// as a per-second value (times 16) rounded to 2 decimal places, halves to even.
     /// </summary>
+    /// <remarks>
+    /// For a positive regen this is the same as scaling the regen per game loop with <see cref="ScaleSteps(long, double, int)"/>.
+    /// For a negative regen the two roundings go opposite ways, down (away from zero) and then back toward zero,
+    /// so it isn't, e.g. Zagara's Hydralisk (-50, 0.045) shows -186.77 at level 30, where <see cref="ScaleSteps(long, double, int)"/> gives -186.96.
+    /// </remarks>
     /// <param name="baseRegenPerSecond">The <c>LifeRegenRate</c>, per second.</param>
     /// <param name="scaling">The life regen scaling.</param>
     /// <param name="level">The hero level.</param>
     /// <returns>The life regen per second shown.</returns>
     public static double LifeRegen(double baseRegenPerSecond, double scaling, int level)
     {
-        // an arithmetic shift rounds down; 16 is 2^4
-        long perGameLoopSteps = ToSteps(baseRegenPerSecond) >> 4;
-        long scaledSteps = ScaleSteps(perGameLoopSteps, scaling, level);
+        long multiplier = StepsPerOne + ToSteps(scaling);
 
-        return Math.Round((double)(scaledSteps * GameLoopsPerSecond) / StepsPerOne, 2, MidpointRounding.ToEven);
+        // C# integer division rounds toward zero
+        long perGameLoopSteps = ToSteps(baseRegenPerSecond) / GameLoopsPerSecond;
+
+        // an arithmetic shift rounds down (towards negative infinity)
+        for (int i = 0; i < level; i++)
+            perGameLoopSteps = ((perGameLoopSteps * GameLoopsPerSecond * multiplier) >> StepShift) / GameLoopsPerSecond;
+
+        return Math.Round((double)(perGameLoopSteps * GameLoopsPerSecond) / StepsPerOne, 2, MidpointRounding.ToEven);
     }
 
     /// <summary>
