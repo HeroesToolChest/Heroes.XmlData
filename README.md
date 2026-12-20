@@ -9,7 +9,7 @@ The data can be loaded from a local Heroes of the Storm installation, from Blizz
 
 Once loaded, the `StormCatalog` provides:
 - XML elements merged across the base, map, and custom layers, including their `parent` elements and default elements
-- raw and parsed gamestrings, with their data references (`<d ref="..." />`) calculated from the loaded data
+- raw and parsed gamestrings, with their data references (`<d ref="..." />` and `<d const="..." />`) calculated from the loaded data
 - per-level scaling values
 - `.stormstyle` styles and constants
 - layout and asset files
@@ -197,6 +197,11 @@ string raw = stormCatalog.GetGameString("Unit/Name/HeroAbathur");
 // parsed: the data references are replaced with their values from the loaded data
 GameStringText parsed = stormCatalog.GetParsedGameString("Button/Tooltip/AbathurSymbiote");
 
+// for display text, write each level expression as just its value
+parsed.IncludeLevelExpressionsInPlainText = false;
+parsed.IncludeLevelExpressionsInPlainTextWithScaling = false;
+parsed.IncludeLevelExpressionsInColoredText = false;
+
 Console.WriteLine(parsed.PlainText);
 Console.WriteLine(parsed.PlainTextWithScaling);
 Console.WriteLine(parsed.ColoredText);
@@ -208,9 +213,21 @@ GameStringText text = stormCatalog.ParseGameString(raw);
 IReadOnlyDictionary<string, string> gameStrings = stormCatalog.GetGameStrings();
 ```
 
-`GameStringText` is from [Heroes.LocaleText](https://github.com/HeroesToolChest/Heroes.LocaleText). To parse text of another locale, pass its locale (e.g. `ParseGameString(text, StormLocale.FRFR)`); the locale formats the numbers and the scaling text. Pass `extractFontValues: true` to save the `val` values of the text's font style and constant tags in `FontStyleValues` and `FontConstantValues`.
+`GameStringText` is from [Heroes.LocaleText](https://github.com/HeroesToolChest/Heroes.LocaleText). In a parsed gamestring, a value that changes with the hero's level is written as a level expression, `{{value:formula:precision}}`, followed by a scaling token in its own tag:
 
-The asset texts (from the `assets.txt` files) are read the same way with `GetAssetString` and `TryGetAssetString`.
+```
+restores <c val="#TooltipNumbers">{{55:scaled(55.3,0.0400390625):0}}<c val="#ColorGray">~~0.04~~</c></c> Health per second
+```
+
+The value (`55`) is what the tooltip shows at level 0, and the scaling token (`~~0.04~~`) is how much the whole value changes from level 0 to level 1, as a fraction (`0.04` is 4%). The formula and precision are for working out the value at any level, as described in Heroes.LocaleText's [Calculating the Value at a Level](https://github.com/HeroesToolChest/Heroes.LocaleText#calculating-the-value-at-a-level). A value is only written as a level expression when its formula is known; otherwise the value is written on its own, before the scaling token.
+
+Every `GameStringText` property keeps the level expressions by default. Each property has its own option to write just the value instead (see [Level Expressions](https://github.com/HeroesToolChest/Heroes.LocaleText#level-expressions)). Each call to `GetParsedGameString` or `ParseGameString` returns a new `GameStringText`, so setting its options doesn't affect any other.
+
+To parse text of another locale, pass its locale (e.g. `ParseGameString(text, StormLocale.FRFR)`). The values are written in the locale's number format, and the scaling text (e.g. `(+4% per level)`) in its language. A level expression's formula and precision, and the scaling token, are always in the invariant culture, whatever the locale.
+
+Pass `extractFontValues: true` to save the `val` values of the text's font style and constant tags in `FontStyleValues` and `FontConstantValues`.
+
+The asset texts (from the `assets.txt` files) are read by id, as raw strings, with `GetAssetString` and `TryGetAssetString`.
 
 ### Level scaling
 ```C#
@@ -220,6 +237,8 @@ StormNumber scaling = stormCatalog.GetScaling("Unit", "HeroMuradin", "LifeMax");
 Console.WriteLine(scaling.Value);      // 0.04, as written in the data
 Console.WriteLine(scaling.FixedValue); // 0.0400390625, as the game stores it
 ```
+
+`FixedValue` is the scaling in a level expression's `scaled(base,scaling)`, e.g. the `0.0400390625` in `scaled(base,0.0400390625)`. When a data tag refers to just one field, such as `<d ref="Unit,HeroMuradin,LifeMax"/>`, its scaling token is the `Value` that `GetScaling` returns for that field, e.g. `~~0.04~~`.
 
 ### Styles
 ```C#
