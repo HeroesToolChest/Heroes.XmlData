@@ -1,4 +1,4 @@
-﻿namespace Heroes.StormData.GameStrings;
+namespace Heroes.StormData.GameStrings;
 
 /// <summary>
 /// A number from a gamestring data tag, with its per-level scaling if it has one.
@@ -49,8 +49,8 @@ internal readonly struct ValueScale
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ValueScale"/> struct, for a scaling value that was rounded for the tooltip.
-    /// The precision and formula are kept, since they are needed to work out the value at a level.
+    /// Initializes a new instance of the <see cref="ValueScale"/> struct, for a value that scales and was rounded for the tooltip.
+    /// The precision and formula are kept, since they are needed for its level expression, to work out the value at a level.
     /// </summary>
     /// <param name="value">The value rounded to <paramref name="precision"/>, as the tooltip shows it. It is limited to <see cref="MaxValueSize"/>, either sign.</param>
     /// <param name="scaling">The per-level increase, e.g. 0.04. It is limited to <see cref="MaxScalingSize"/>, either sign.</param>

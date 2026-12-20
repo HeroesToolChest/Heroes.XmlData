@@ -1783,8 +1783,8 @@ public sealed class StormCatalogTests
         string parsed = _stormCatalog.GetParsedGameString(GameStringId).RawText;
 
         // assert
-        parsed.Should().Contain("formula=\"scaled(");
-        parsed.Should().Contain($",{scaling.FixedValue.ToString(CultureInfo.InvariantCulture)})\"");
+        parsed.Should().Contain(":scaled(");
+        parsed.Should().Contain($",{scaling.FixedValue.ToString(CultureInfo.InvariantCulture)}):0}}}}");
         parsed.Should().Contain($"~~{scaling.Value.ToString(CultureInfo.InvariantCulture)}~~");
     }
 

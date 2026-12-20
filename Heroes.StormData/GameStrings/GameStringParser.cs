@@ -7,14 +7,13 @@ namespace Heroes.StormData.GameStrings;
 /// </summary>
 internal sealed class GameStringParser
 {
-    // the scaling is written as <c val="#ColorGray" formula="scaled(55.3,0.0400390625)" precision="0">~~0.04~~</c>,
-    // the attributes are only written if the formula and precision are known
-    private const string ScalingTagStart = "<c val=\"#ColorGray\"";
-    private const string FormulaAttributeStart = " formula=\"";
-    private const string PrecisionAttributeStart = "\" precision=\"";
-    private const string AttributeEnd = "\"";
-    private const string ScalingStart = ">~~";
-    private const string ScalingEnd = "~~</c>";
+    // a value that scales is written as a level expression followed by a scaling token in its own tag, e.g. {{55:scaled(55.3,0.0400390625):0}}<c val="#ColorGray">~~0.04~~</c>.
+    // the value is only written as a level expression, {{value:formula:precision}}, if the formula and precision are known
+    private const string LevelExpressionStart = "{{";
+    private const string LevelExpressionSeparator = ":";
+    private const string LevelExpressionEnd = "}}";
+    private const string ScalingTokenStart = "<c val=\"#ColorGray\">~~";
+    private const string ScalingTokenEnd = "~~</c>";
 
     // most gamestrings fit in this, longer ones grow into a buffer rented from the array pool
     private const int StackBufferLength = 512;
@@ -40,7 +39,7 @@ internal sealed class GameStringParser
         if (tagStart < 0)
             return text.ToString();
 
-        // the gamestring locale's format, used for the values written in the text (the scaling tag is always in the invariant culture)
+        // the gamestring locale's format, used for the values written in the text (the scaling token is always in the invariant culture)
         DefaultInterpolatedStringHandler builder = new(0, 0, StormLocaleCulture.GetCultureInfo(stormLocale), stackalloc char[StackBufferLength]);
         int textStart = 0;
 
@@ -57,7 +56,7 @@ internal sealed class GameStringParser
                 int tagEnd = end + 1;
                 ValueScale valueScale = _dataTagParser.ParseDataTag(text[tagStart..tagEnd]);
 
-                // a % right after a scaling value goes before the scaling
+                // a % right after a value that scales goes before its scaling token
                 bool isPercent = valueScale.Scaling.HasValue && tagEnd < text.Length && text[tagEnd] == '%';
 
                 AppendValue(ref builder, valueScale, isPercent);
@@ -79,43 +78,51 @@ internal sealed class GameStringParser
     }
 
     /// <summary>
-    /// Appends <paramref name="valueScale"/> to <paramref name="builder"/>, with the scaling (if any) after the value.
+    /// Appends <paramref name="valueScale"/> to <paramref name="builder"/>, with the scaling token (if any) after the value.
     /// </summary>
     /// <remarks>
-    /// The value is what the tooltip shows, in the builder's format. The scaling (~~x~~) is not shown by the game, it is for other tools to read,
-    /// so it is always in the invariant culture. To work out the value at a level, the scaling tag also has the formula of the data tag's expression (formula)
-    /// followed by the decimal places its result is rounded to (precision), also in the invariant culture. These are only written if both are known.
+    /// The value is what the tooltip shows, in the builder's format. The scaling token (~~x~~) is not shown by the game, it is for other tools to read,
+    /// so it is always in the invariant culture. To work out the value at a level, a value that scales is written as a level expression, <c>{{value:formula:precision}}</c>:
+    /// the value as the tooltip shows it, the formula of the data tag's expression, and the decimal places the formula's result is rounded to.
+    /// The formula and precision are in the invariant culture, and the level expression is only written if both are known; otherwise the value is written on its own.
+    /// The precision applies to the formula as a whole, not to each scaled number in it.
     /// The game scales each number from the data on its own, one level at a time, before working out the expression in decimals. Each scaled number is written
     /// as <c>scaled(base,scaling)</c>, with the scaling the game stores, and each operation is in parentheses. For example, Lúcio's Sound Barrier is
-    /// <c>scaled(31,0.0400390625)*48</c>: 31 is scaled to the level and then multiplied by 48, which scaling its value (1488) as a whole can't give.
+    /// <c>{{1488:scaled(31,0.0400390625)*48:0}}</c>: 31 is scaled to the level and then multiplied by 48, which scaling its value (1488) as a whole can't give.
+    /// A % right after the value goes between the level expression and the scaling token.
     /// </remarks>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="valueScale">The value and scaling to append.</param>
-    /// <param name="isPercent">Whether a % is written between the value and its scaling. Only used if there is a scaling.</param>
+    /// <param name="isPercent">Whether a % is written between the value and its scaling token. Only used if there is a scaling.</param>
     internal static void AppendValue(ref DefaultInterpolatedStringHandler builder, ValueScale valueScale, bool isPercent)
     {
-        MathHelpers.AppendNumber(ref builder, valueScale.Value);
-
         if (valueScale.Scaling is not double scaling)
+        {
+            MathHelpers.AppendNumber(ref builder, valueScale.Value);
             return;
+        }
+
+        if (valueScale.Formula is not null && valueScale.Precision is int precision)
+        {
+            builder.AppendLiteral(LevelExpressionStart);
+            MathHelpers.AppendNumber(ref builder, valueScale.Value);
+            builder.AppendLiteral(LevelExpressionSeparator);
+            builder.AppendLiteral(StormFormulaTerm.GetFormula(valueScale.Formula));
+            builder.AppendLiteral(LevelExpressionSeparator);
+            MathHelpers.AppendInvariantNumber(ref builder, precision);
+            builder.AppendLiteral(LevelExpressionEnd);
+        }
+        else
+        {
+            MathHelpers.AppendNumber(ref builder, valueScale.Value);
+        }
 
         if (isPercent)
             builder.AppendLiteral("%");
 
-        builder.AppendLiteral(ScalingTagStart);
-
-        if (valueScale.Formula is not null && valueScale.Precision is int precision)
-        {
-            builder.AppendLiteral(FormulaAttributeStart);
-            builder.AppendLiteral(StormFormulaTerm.GetFormula(valueScale.Formula));
-            builder.AppendLiteral(PrecisionAttributeStart);
-            MathHelpers.AppendInvariantNumber(ref builder, precision);
-            builder.AppendLiteral(AttributeEnd);
-        }
-
-        builder.AppendLiteral(ScalingStart);
+        builder.AppendLiteral(ScalingTokenStart);
         MathHelpers.AppendInvariantNumber(ref builder, scaling);
-        builder.AppendLiteral(ScalingEnd);
+        builder.AppendLiteral(ScalingTokenEnd);
     }
 
     // finds the next "<d " (or "<D ") in text, starting at start

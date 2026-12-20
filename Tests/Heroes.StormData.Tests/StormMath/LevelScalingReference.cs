@@ -3,7 +3,7 @@ namespace Heroes.StormData.StormMath.Tests;
 /// <summary>
 /// A reference implementation, for tests only, of how the game works out a level-scaled value at a hero level,
 /// as described in the Heroes.LocaleText README ("Calculating the Value at a Level"). Heroes.StormData writes the
-/// <c>formula</c> and <c>precision</c> attributes but never works out a value at a level itself, so this checks
+/// level expression of each value that scales (<c>{{value:formula:precision}}</c>) but never works out a value at a level itself, so this checks
 /// that what it writes gives the values the game shows.
 /// </summary>
 /// <remarks>
@@ -99,8 +99,8 @@ internal static class LevelScalingReference
     /// Gets the value a formula shows at <paramref name="level"/>: the formula worked out with each <c>scaled()</c> and <c>scaledRegen()</c> at the level,
     /// rounded to <paramref name="precision"/> decimal places, halves to even.
     /// </summary>
-    /// <param name="formula">The formula, e.g. a tooltip's <c>formula</c> attribute <c>scaled(31,0.0400390625)*48</c>, or HDP's <c>scaledRegen(0.1875,0.0400390625)*16</c>.</param>
-    /// <param name="precision">The decimal places, e.g. a tooltip's <c>precision</c> attribute, or 2 for regen.</param>
+    /// <param name="formula">The formula, e.g. the formula of a tooltip's level expression <c>{{1488:scaled(31,0.0400390625)*48:0}}</c>, or HDP's <c>scaledRegen(0.1875,0.0400390625)*16</c>.</param>
+    /// <param name="precision">The decimal places, e.g. the precision of a tooltip's level expression, or 2 for regen.</param>
     /// <param name="level">The hero level.</param>
     /// <returns>The value shown.</returns>
     public static double FormulaValue(string formula, int precision, int level) =>
@@ -110,8 +110,8 @@ internal static class LevelScalingReference
     /// Gets the value a tooltip shows at <paramref name="level"/>: the formula worked out with each <c>scaled()</c> at the level,
     /// rounded to <paramref name="precision"/> decimal places, halves to even.
     /// </summary>
-    /// <param name="formula">The <c>formula</c> attribute, e.g. <c>scaled(31,0.0400390625)*48</c>.</param>
-    /// <param name="precision">The <c>precision</c> attribute.</param>
+    /// <param name="formula">The formula of the tooltip's level expression, e.g. <c>scaled(31,0.0400390625)*48</c>.</param>
+    /// <param name="precision">The precision of the tooltip's level expression.</param>
     /// <param name="level">The hero level.</param>
     /// <returns>The value shown.</returns>
     public static double TooltipValue(string formula, int precision, int level) => FormulaValue(formula, precision, level);

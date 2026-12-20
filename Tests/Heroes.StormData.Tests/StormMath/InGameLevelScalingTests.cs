@@ -10,7 +10,7 @@ namespace Heroes.StormData.StormMath.Tests;
 [TestClass]
 public sealed class InGameLevelScalingTests
 {
-    // Tooltips: the formula and precision are what Heroes.StormData writes for the tooltip (as in its gamestrings for build 98858).
+    // Tooltips: the formula and precision are what Heroes.StormData writes in the tooltip's level expression (as in its gamestrings for build 98858).
     // Each scaled() is worked out at the level, then the formula in doubles, then rounded to the precision, halves to even.
     // Readings are from the Ability tooltips and Scaled value checks sheets.
     [TestMethod]
