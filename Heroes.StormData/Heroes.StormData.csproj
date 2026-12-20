@@ -1,18 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.0.0-alpha.14</Version>
+    <Version>2.0.0-alpha.22</Version>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
     <Authors>Kevin Oliva</Authors>
     <Copyright>Copyright © 2027 - Kevin Oliva</Copyright>
     <Description></Description>
-    <PackageProjectUrl>https://github.com/HeroesToolChest/Heroes.StormLoader</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/HeroesToolChest/Heroes.StormLoader</RepositoryUrl>
-    <PackageReleaseNotes>https://github.com/HeroesToolChest/Heroes.StormLoader/releases</PackageReleaseNotes>
-    <PackageTags>hots heroes-of-the-storm HeroesOfTheStorm blizzard xmldata casc</PackageTags>
+    <PackageProjectUrl>https://github.com/HeroesToolChest/Heroes.StormData</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/HeroesToolChest/Heroes.StormData</RepositoryUrl>
+    <PackageReleaseNotes>https://github.com/HeroesToolChest/Heroes.StormData/releases</PackageReleaseNotes>
+    <PackageTags>hots heroes-of-the-storm HeroesOfTheStorm blizzard xml gamestrings casc</PackageTags>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     <IncludeSymbols>true</IncludeSymbols>
@@ -35,7 +35,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Heroes.LocaleText" Version="2.0.0-alpha.3" />
+    <PackageReference Include="Heroes.LocaleText" Version="2.0.0-alpha.7" />
     <PackageReference Include="Heroes.MpqTool" Version="1.5.0" />
     <PackageReference Include="StyleCop.Analyzers" Version="1.4.47-beta">
       <PrivateAssets>all</PrivateAssets>
